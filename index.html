@@ -1,0 +1,2639 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IronLog" />
+  <meta name="theme-color" content="#05061a" />
+  <title>IronLog</title>
+
+  <!-- Inline SVG App Icon for iOS Home Screen -->
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            iosBg: '#05061a',
+            iosCard: '#15163a',
+            iosElevated: '#24255a',
+            iosBorder: '#2a2b58',
+            iosMuted: '#9b9dc7',
+            iosCyan: '#a597ff',
+            iosOrange: '#ffa94d',
+            iosGreen: '#5fe3a1',
+            iosRed: '#ff6b81',
+          },
+          fontFamily: {
+            sans: ['ui-rounded', 'SF Pro Rounded', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    /* Stop accidental zooming: no double-tap zoom, and inputs at 16px so iOS doesn't zoom on focus */
+    html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+    input, select, textarea { font-size: 16px !important; }
+    html, body {
+      background-color: #05061a;
+      color: #ffffff;
+      font-family: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overscroll-behavior-y: none;
+      margin: 0;
+      padding: 0;
+    }
+    .safe-top {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    /* Hide number input spinners */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    /* ---- Sleep-style look: midnight gradient, frosted glass, soft indigo glow ---- */
+    body::before {
+      content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(90% 45% at 50% -8%, rgba(120, 100, 255, 0.45) 0%, rgba(60, 50, 170, 0.18) 45%, transparent 75%),
+        radial-gradient(70% 40% at 100% 100%, rgba(255, 150, 80, 0.10) 0%, transparent 70%),
+        linear-gradient(180deg, #0d0e33 0%, #070820 45%, #04050f 100%);
+    }
+    .sleep-bg {
+      background:
+        radial-gradient(90% 40% at 50% -10%, rgba(120, 100, 255, 0.40) 0%, transparent 70%),
+        linear-gradient(180deg, #0d0e33 0%, #070820 50%, #04050f 100%) !important;
+    }
+    .bg-iosCard {
+      background-color: rgba(140, 130, 255, 0.09) !important;
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      backdrop-filter: blur(24px) saturate(140%);
+    }
+    .border-iosBorder { border-color: rgba(255, 255, 255, 0.07) !important; }
+    .divide-iosBorder > :not([hidden]) ~ :not([hidden]) { border-color: rgba(255, 255, 255, 0.07) !important; }
+    .bg-black { background-color: rgba(3, 4, 20, 0.45) !important; }
+    #modal-content {
+      background: linear-gradient(180deg, rgba(36, 34, 92, 0.97) 0%, rgba(16, 17, 46, 0.98) 60%) !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+    }
+    .rounded-2xl { border-radius: 24px; }
+    .rounded-xl { border-radius: 16px; }
+    h1 { letter-spacing: -0.02em; }
+    .btn-primary {
+      background: linear-gradient(135deg, #a08cff 0%, #6f7bff 100%);
+      color: #ffffff;
+      box-shadow: 0 8px 24px -10px rgba(130, 110, 255, 0.9);
+    }
+    .chip {
+      padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      background: rgba(255, 255, 255, 0.07); color: #c9cbef; border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .chip-on { background: linear-gradient(135deg, #a08cff, #6f7bff); color: #fff; border-color: transparent; }
+    .ios-menu {
+      background: rgba(40, 40, 80, 0.82);
+      -webkit-backdrop-filter: blur(30px) saturate(160%);
+      backdrop-filter: blur(30px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.7);
+      transform-origin: top left;
+      animation: menuIn 0.16s ease-out;
+    }
+    [data-sort-idx] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    [data-sort-idx] input, [data-sort-idx] textarea { -webkit-user-select: text; user-select: text; }
+    .sort-lift {
+      position: relative; z-index: 30;
+      box-shadow: 0 18px 40px -8px rgba(0, 0, 0, 0.75), 0 0 0 1.5px rgba(165, 151, 255, 0.55) !important;
+      transition: box-shadow 0.15s ease;
+    }
+    .sort-active { touch-action: none; }
+    .ios-switch {
+      -webkit-appearance: none; appearance: none; flex: none;
+      width: 51px; height: 31px; border-radius: 999px; position: relative; cursor: pointer;
+      background: rgba(255, 255, 255, 0.16); transition: background 0.2s;
+    }
+    .ios-switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%;
+      background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); transition: transform 0.2s;
+    }
+    .ios-switch:checked { background: #7f7bff; }
+    .ios-switch:checked::after { transform: translateX(20px); }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
+    .seg button { padding: 8px 0; border-radius: 9px; font-weight: 600; font-size: 14px; color: #c9cbef; }
+    .seg button.on { background: rgba(165, 151, 255, 0.28); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+    @keyframes menuIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 0px;
+      height: 0px;
+    }
+  </style>
+</head>
+<body class="text-white min-h-screen selection:bg-iosCyan/30">
+
+  <!-- Main Mobile-First Container -->
+  <div id="app" class="max-w-[480px] mx-auto min-h-screen relative flex flex-col">
+    
+    <!-- Dynamic Tab Content -->
+    <main id="main-content" class="flex-1 px-4 safe-top pb-36 overflow-y-auto"></main>
+
+    <!-- Floating Resume Workout Pill (Visible when active workout is minimized) -->
+    <div id="resume-pill" class="hidden fixed left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[448px] bottom-[84px] z-30">
+      <button onclick="openActiveWorkout()" class="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-[#1a1a48]/90 backdrop-blur-xl border border-iosBorder shadow-2xl active:scale-[0.98] transition-transform">
+        <div class="flex items-center gap-3">
+          <span class="w-7 h-7 rounded-full bg-iosCyan flex items-center justify-center text-black">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+          </span>
+          <span class="font-semibold text-iosCyan text-[15px]">Resume Workout</span>
+        </div>
+        <span id="resume-timer" class="font-mono text-[15px] text-white font-medium">00:00:00</span>
+      </button>
+    </div>
+
+    <!-- Bottom Frosted-Glass Tab Bar -->
+    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-20 bg-[#0a0b26]/75 backdrop-blur-xl border-t border-iosBorder safe-bottom">
+      <div class="grid grid-cols-4 pt-2 pb-1 px-2">
+        <button onclick="switchTab('log')" id="tab-log" class="flex flex-col items-center justify-center py-1 gap-1 text-iosCyan transition-colors">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9h6m-6 4h4"/></svg>
+          <span class="text-[11px] font-medium">Log</span>
+        </button>
+        <button onclick="switchTab('routines')" id="tab-routines" class="flex flex-col items-center justify-center py-1 gap-1 text-iosMuted transition-colors">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          <span class="text-[11px] font-medium">Routines</span>
+        </button>
+        <button onclick="switchTab('running')" id="tab-running" class="flex flex-col items-center justify-center py-1 gap-1 text-iosMuted transition-colors">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          <span class="text-[11px] font-medium">Running</span>
+        </button>
+        <button onclick="switchTab('stats')" id="tab-stats" class="flex flex-col items-center justify-center py-1 gap-1 text-iosMuted transition-colors">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          <span class="text-[11px] font-medium">Stats</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Full-Screen Active Workout Overlay -->
+  <div id="active-workout-overlay" class="hidden fixed inset-0 z-40 sleep-bg flex flex-col max-w-[480px] mx-auto">
+    <!-- Top Bar -->
+    <div class="safe-top px-4 pb-3 pt-2 flex items-center justify-between border-b border-iosBorder bg-[#0b0c2a]/70 backdrop-blur-md">
+      <div class="flex items-center gap-2.5">
+        <button onclick="minimizeActiveWorkout()" aria-label="Minimize" class="w-10 h-10 rounded-full bg-iosCard border border-iosBorder flex items-center justify-center text-white active:scale-95">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <button onclick="openWorkoutReviewModal()" class="px-5 py-2 rounded-full btn-primary font-semibold text-[15px] active:scale-95 transition-transform">
+          Finish
+        </button>
+      </div>
+      <div id="active-workout-date" class="text-[15px] font-semibold text-white"></div>
+      <button onclick="openRestTimerPicker()" id="rest-timer-btn" class="px-3 py-2 rounded-full bg-iosCard border border-iosBorder flex items-center gap-1.5 text-[13px] font-medium text-white active:scale-95">
+        <svg class="w-4 h-4 text-iosOrange" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span id="rest-timer-label">Rest</span>
+      </button>
+    </div>
+
+    <!-- Scrollable Active Workout Body -->
+    <div id="active-workout-body" class="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24"></div>
+  </div>
+
+  <!-- Generic Modal Backdrop & Container -->
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="modal-content" class="w-full max-w-[480px] bg-iosCard border-t sm:border border-iosBorder rounded-t-3xl sm:rounded-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"></div>
+  </div>
+
+  <!-- iOS-style pull-down menu layer -->
+  <div id="menu-root"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full bg-iosElevated border border-iosBorder text-white text-sm font-medium shadow-xl transition-opacity"></div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" onchange="handleImportFile(event)" />
+
+  <script>
+    /* =========================================================================
+       STATE & PERSISTENCE (localStorage)
+       ========================================================================= */
+    const STORAGE_KEY = 'ironlog_pwa_data_v1';
+    const CATEGORIES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Legs', 'Abs', 'Other'];
+
+    const defaultState = {
+      exercises: [],     // { id, name, category } - ZERO pre-populated exercises!
+      workouts: [],      // { id, name, startTime, endTime, durationSec, bodyweight, notes, exercises: [{ exerciseId, name, sets: [{ kg, reps, notes }] }] }
+      routines: [],      // { id, name, exercises: [{ exerciseId, defaultSets }] }
+      runs: [],          // { id, date, distanceKm, durationSec, paceSecPerKm, effort, notes }
+      settings: { unit: 'kg' },
+      activeWorkout: null // { id, name, startTime, bodyweight, notes, exercises: [{ exerciseId, name, sets: [{ kg, reps, notes }] }] }
+    };
+
+    let state = loadState();
+    let currentTab = 'log';
+    let elapsedInterval = null;
+    let restTimerInterval = null;
+    let restSecondsRemaining = 0;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return normaliseState(JSON.parse(JSON.stringify(defaultState)));
+        return normaliseState(JSON.parse(raw));
+      } catch (e) {
+        console.error('Failed to load state:', e);
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+    }
+
+    function saveState() {
+      state.savedAt = Date.now();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        if (!cloud.col) showToast('Storage full or unavailable');
+      }
+      scheduleCloudSave();
+    }
+
+    /* =========================================================================
+       CLOUD SYNC (private to you, via your Claude account)
+       ========================================================================= */
+    // Data is split into small private documents: 'meta' (exercises, routines, active
+    // workout) plus one document per month of workouts ('w-YYYY-MM') and runs ('r-YYYY-MM').
+    const cloud = { col: null, timer: null, writing: false, pending: false, failedOnce: false, written: {} };
+    let syncText = 'Saved on this device';
+
+    function setSyncText(t) {
+      syncText = t;
+      const el = document.getElementById('sync-status');
+      if (el) el.textContent = t;
+    }
+
+    function chunkState(st) {
+      const chunks = { meta: { exercises: st.exercises, routines: st.routines, activeWorkout: st.activeWorkout, settings: st.settings, savedAt: st.savedAt || 0 } };
+      for (const w of st.workouts) {
+        const k = 'w-' + String(w.startTime).slice(0, 7);
+        (chunks[k] = chunks[k] || { items: [] }).items.push(w);
+      }
+      for (const r of st.runs) {
+        const k = 'r-' + String(r.date).slice(0, 7);
+        (chunks[k] = chunks[k] || { items: [] }).items.push(r);
+      }
+      return chunks;
+    }
+
+    function scheduleCloudSave() {
+      if (!cloud.col) return;
+      clearTimeout(cloud.timer);
+      cloud.timer = setTimeout(flushCloudSave, 1200);
+    }
+
+    async function flushCloudSave() {
+      if (!cloud.col) return;
+      if (cloud.writing) { cloud.pending = true; return; }
+      cloud.writing = true;
+      try {
+        const chunks = chunkState(state);
+        const keys = new Set([...Object.keys(chunks), ...Object.keys(cloud.written)]);
+        for (const k of keys) {
+          const body = chunks[k] ? JSON.stringify(chunks[k]) : null;
+          if (body === cloud.written[k]) continue;
+          if (body === null) {
+            await cloud.col.doc(k).delete();
+            delete cloud.written[k];
+          } else {
+            await cloud.col.doc(k).set({ json: body });
+            cloud.written[k] = body;
+          }
+        }
+        cloud.failedOnce = false;
+        setSyncText('Synced to your Claude account');
+      } catch (e) {
+        console.error('Cloud save failed', e);
+        // A viewer without write access (e.g. opened from a shared link) just saves on their device
+        if (e && (e.code === 'invalid_argument' || e.code === 'not_granted' || e.code === 'revoked')) {
+          cloud.col = null;
+          setSyncText('Saved on this device');
+          return;
+        }
+        if (!cloud.failedOnce) showToast('Cloud save failed – saved on this phone');
+        cloud.failedOnce = true;
+        setSyncText('Saved on this device (cloud sync failed)');
+      } finally {
+        cloud.writing = false;
+        if (cloud.pending) { cloud.pending = false; scheduleCloudSave(); }
+      }
+    }
+
+    async function initCloud() {
+      try {
+        for (let i = 0; i < 10 && !(window.claude && window.claude.use); i++) {
+          await new Promise(r => setTimeout(r, 200));
+        }
+        if (!window.claude || !window.claude.use) return;
+        const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+        if (!db || !user) return;
+        const id = await user.id();
+        if (!id) return;
+        const col = db.collection('data/users/' + id);
+        const snap = await col.get();
+        const remote = {};
+        for (const d of snap.docs) {
+          const b = d.data();
+          if (b && typeof b.json === 'string') {
+            try { remote[d.id] = JSON.parse(b.json); cloud.written[d.id] = b.json; } catch (e) {}
+          }
+        }
+        const hasLocal = state.workouts.length || state.runs.length || state.exercises.length || state.routines.length;
+        if (remote.meta) {
+          const keys = Object.keys(remote);
+          const rs = normaliseState({
+            ...remote.meta,
+            workouts: keys.filter(k => k.startsWith('w-')).flatMap(k => remote[k].items || []),
+            runs: keys.filter(k => k.startsWith('r-')).flatMap(k => remote[k].items || [])
+          });
+          if ((rs.savedAt || 0) >= (state.savedAt || 0) || !hasLocal) {
+            const overlayOpen = !document.getElementById('active-workout-overlay').classList.contains('hidden');
+            state = rs;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            renderCurrentTab();
+            if (overlayOpen && state.activeWorkout) renderActiveWorkoutBody();
+          }
+        }
+        cloud.col = col;
+        setSyncText('Synced to your Claude account');
+        scheduleCloudSave();
+      } catch (e) {
+        console.error('Cloud sync unavailable', e);
+      }
+    }
+
+    function normaliseState(parsed) {
+      return {
+        exercises: Array.isArray(parsed.exercises) ? parsed.exercises : [],
+        workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
+        routines: Array.isArray(parsed.routines) ? parsed.routines : [],
+        runs: Array.isArray(parsed.runs) ? parsed.runs : [],
+        activeWorkout: parsed.activeWorkout || null,
+        settings: { unit: (parsed.settings && parsed.settings.unit === 'lbs') ? 'lbs' : 'kg' },
+        savedAt: parsed.savedAt || 0
+      };
+    }
+
+    /* Each exercise has its own unit (kg or lbs). Weights are stored exactly as
+       typed, in that exercise's unit, so switching an exercise's unit relabels
+       all of its history without changing the numbers. */
+    const KG_TO_LB = 2.20462;
+    let lastNewExUnit = 'kg';
+
+    function exUnit(exerciseId) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      return ex && ex.unit === 'lbs' ? 'lbs' : 'kg';
+    }
+    function fmtNum(v) {
+      const n = parseFloat(v);
+      if (!isFinite(n)) return '';
+      return String(Math.round(n * 10) / 10);
+    }
+    function wLabel(val, exerciseId) { return `${fmtNum(val) || 0} ${exUnit(exerciseId)}`; }
+    function bwLabel(val) { return `${fmtNum(val) || 0} kg`; }
+    function toKg(val, u) { const v = parseFloat(val) || 0; return u === 'lbs' ? v / KG_TO_LB : v; }
+    function fromKg(kg, u) { return u === 'lbs' ? kg * KG_TO_LB : kg; }
+
+    // Total volume across exercises, converted to kg so mixed units add up correctly
+    function volumeKg(exercises, validOnly) {
+      let total = 0;
+      for (const e of (exercises || [])) {
+        const u = exUnit(e.exerciseId);
+        for (const st of (e.sets || [])) {
+          const reps = parseFloat(st.reps) || 0;
+          if (validOnly && reps <= 0) continue;
+          total += toKg(st.kg, u) * reps;
+        }
+      }
+      return total;
+    }
+    function volLabel(kg) { return `${Math.round(kg).toLocaleString('en-GB')} kg`; }
+
+    function setExerciseUnit(exerciseId, u, reopen = true) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return;
+      ex.unit = u;
+      saveState();
+      renderCurrentTab();
+      if (state.activeWorkout && !document.getElementById('active-workout-overlay').classList.contains('hidden')) renderActiveWorkoutBody();
+      if (reopen) openExerciseChartModal(exerciseId);
+      showToast(`${ex.name} now in ${u}`);
+    }
+
+    function toggleActiveExerciseUnit(exIdx) {
+      const ex = state.activeWorkout && state.activeWorkout.exercises[exIdx];
+      if (!ex) return;
+      setExerciseUnit(ex.exerciseId, exUnit(ex.exerciseId) === 'kg' ? 'lbs' : 'kg', false);
+    }
+
+    function uid() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    /* =========================================================================
+       PROGRESSION & FORMATTING HELPERS
+       ========================================================================= */
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Epley estimated 1RM for comparing bodybuilding sets (4-12 reps)
+    function calcSetScore(kg, reps) {
+      const w = parseFloat(kg) || 0;
+      const r = parseFloat(reps) || 0;
+      if (r <= 0) return 0;
+      if (w <= 0) return r; // bodyweight-only fallback
+      return w * (1 + r / 30);
+    }
+
+    // Progression tracks the FIRST completed set of each exercise only (the top set
+    // you do fresh); later sets are logged but ignored for trends and charts.
+    function getBestSet(sets) {
+      for (const s of (sets || [])) {
+        const score = calcSetScore(s.kg, s.reps);
+        if (score > 0) return { kg: parseFloat(s.kg) || 0, reps: parseFloat(s.reps) || 0, score };
+      }
+      return null;
+    }
+
+    // Returns sorted workouts (newest first)
+    function getSortedWorkouts() {
+      return [...state.workouts].sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
+    }
+
+    // Returns sorted runs (newest first)
+    function getSortedRuns() {
+      return [...state.runs].sort((a, b) => new Date(b.date) - new Date(a.date));
+    }
+
+    // Get history array for a specific exerciseId (oldest to newest)
+    function getExerciseHistory(exerciseId, excludeWorkoutId = null) {
+      const history = [];
+      const sorted = [...state.workouts].sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+      for (const w of sorted) {
+        if (excludeWorkoutId && w.id === excludeWorkoutId) continue;
+        const ex = (w.exercises || []).find(e => e.exerciseId === exerciseId);
+        if (ex) {
+          const best = getBestSet(ex.sets);
+          if (best) {
+            history.push({
+              workoutId: w.id,
+              date: w.startTime,
+              kg: best.kg,
+              reps: best.reps,
+              score: best.score
+            });
+          }
+        }
+      }
+      return history;
+    }
+
+    // Compare a current best score against the previous logged session for that exercise
+    function getTrendStatus(currentScore, prevScore) {
+      if (!currentScore || !prevScore) return 'neutral';
+      const diff = currentScore - prevScore;
+      if (diff > 0.05) return 'up';
+      if (diff < -0.05) return 'down';
+      return 'neutral';
+    }
+
+    function renderTrendBadge(status, size = 'sm') {
+      const cls = size === 'lg' ? 'text-base font-bold' : 'text-xs font-bold';
+      if (status === 'up') return `<span class="text-iosGreen ${cls}" title="Progression">▲</span>`;
+      if (status === 'down') return `<span class="text-iosRed ${cls}" title="Regression">▼</span>`;
+      return `<span class="text-iosMuted ${cls}" title="Unchanged / First">–</span>`;
+    }
+
+    // Overall workout trend compared to prior sessions of its exercises
+    function getWorkoutOverallTrend(workout) {
+      let ups = 0, downs = 0;
+      const wTime = new Date(workout.startTime).getTime();
+      for (const ex of (workout.exercises || [])) {
+        const currBest = getBestSet(ex.sets);
+        if (!currBest) continue;
+        const prior = getExerciseHistory(ex.exerciseId, workout.id)
+          .filter(h => new Date(h.date).getTime() < wTime);
+        if (prior.length > 0) {
+          const prev = prior[prior.length - 1];
+          const t = getTrendStatus(currBest.score, prev.score);
+          if (t === 'up') ups++;
+          else if (t === 'down') downs++;
+        }
+      }
+      if (ups > downs) return 'up';
+      if (downs > ups) return 'down';
+      return 'neutral';
+    }
+
+    // Latest trend for an exercise across its last 2 logged sessions
+    function getExerciseLatestTrend(exerciseId) {
+      const hist = getExerciseHistory(exerciseId);
+      if (hist.length < 2) return { trend: 'neutral', latest: hist[hist.length - 1] || null };
+      const curr = hist[hist.length - 1];
+      const prev = hist[hist.length - 2];
+      return {
+        trend: getTrendStatus(curr.score, prev.score),
+        latest: curr
+      };
+    }
+
+    // Run comparison: longer distance OR faster pace (lower sec/km) = up
+    function getRunTrend(run, prevRun) {
+      if (!run || !prevRun) return 'neutral';
+      const distBetter = run.distanceKm > prevRun.distanceKm + 0.05;
+      const paceBetter = run.paceSecPerKm > 0 && prevRun.paceSecPerKm > 0 && run.paceSecPerKm < prevRun.paceSecPerKm - 2;
+      const distWorse = run.distanceKm < prevRun.distanceKm - 0.05;
+      const paceWorse = run.paceSecPerKm > 0 && prevRun.paceSecPerKm > 0 && run.paceSecPerKm > prevRun.paceSecPerKm + 2;
+      if (distBetter || paceBetter) return 'up';
+      if (distWorse || paceWorse) return 'down';
+      return 'neutral';
+    }
+
+    function formatDurationHMS(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const secs = s % 60;
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+    }
+
+    function formatDurationShort(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const secs = s % 60;
+      if (hrs > 0) return `${hrs}h ${mins}m`;
+      if (mins > 0) return `${mins}m ${secs}s`;
+      return `${secs}s`;
+    }
+
+    function formatPace(secPerKm) {
+      if (!secPerKm || !isFinite(secPerKm) || secPerKm <= 0) return '--:-- /km';
+      const mins = Math.floor(secPerKm / 60);
+      const secs = Math.round(secPerKm % 60);
+      if (secs === 60) return `${mins + 1}:00 /km`;
+      return `${mins}:${String(secs).padStart(2, '0')} /km`;
+    }
+
+    function formatDateShort(iso) {
+      const d = new Date(iso);
+      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    }
+
+    function formatDateTime(iso) {
+      const d = new Date(iso);
+      const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+      const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      return `${day} at ${time}`;
+    }
+
+    function getMonthYearKey(iso) {
+      const d = new Date(iso);
+      return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    /* =========================================================================
+       LONG-PRESS DRAG TO REORDER
+       Hold an item for ~0.35s, then drag it up or down. Inputs, selects and
+       buttons inside an item keep working normally.
+       ========================================================================= */
+    function enableLongPressSort(container, onReorder) {
+      if (!container) return;
+      const items = () => [...container.children].filter(el => el.hasAttribute('data-sort-idx'));
+      const scroller = container.closest('.overflow-y-auto');
+
+      container.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        const item = e.target.closest('[data-sort-idx]');
+        if (!item || item.parentElement !== container) return;
+        if (e.target.closest('input, select, textarea, button')) return;
+
+        const t = e.touches[0];
+        const start = { x: t.clientX, y: t.clientY };
+        let drag = null;
+        let lastY = t.clientY;
+
+        const timer = setTimeout(() => {
+          drag = { item, from: items().indexOf(item), startY: lastY };
+          item.classList.add('sort-lift');
+          item.style.transform = 'scale(1.03)';
+          container.classList.add('sort-active');
+          try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+        }, 350);
+
+        const onMove = (ev) => {
+          const p = ev.touches[0];
+          lastY = p.clientY;
+          if (!drag) {
+            if (Math.hypot(p.clientX - start.x, p.clientY - start.y) > 8) finish(false);
+            return;
+          }
+          ev.preventDefault();
+
+          // gentle auto-scroll near the edges of the scrolling area
+          if (scroller) {
+            const sr = scroller.getBoundingClientRect();
+            if (p.clientY < sr.top + 70) { scroller.scrollTop -= 10; drag.startY += 10; }
+            else if (p.clientY > sr.bottom - 70) { scroller.scrollTop += 10; drag.startY -= 10; }
+          }
+
+          const list = items();
+          const idx = list.indexOf(drag.item);
+          const dy = p.clientY - drag.startY;
+          const top = drag.item.offsetTop + dy;
+          const mid = top + drag.item.offsetHeight / 2;
+          const prev = list[idx - 1];
+          const next = list[idx + 1];
+          if (next && mid > next.offsetTop + next.offsetHeight / 2) {
+            const before = drag.item.offsetTop;
+            container.insertBefore(next, drag.item);
+            drag.startY += drag.item.offsetTop - before;
+          } else if (prev && mid < prev.offsetTop + prev.offsetHeight / 2) {
+            const before = drag.item.offsetTop;
+            container.insertBefore(drag.item, prev);
+            drag.startY += drag.item.offsetTop - before;
+          }
+          drag.item.style.transform = `translateY(${p.clientY - drag.startY}px) scale(1.03)`;
+        };
+
+        const onEnd = () => finish(true);
+
+        function finish(commit) {
+          clearTimeout(timer);
+          document.removeEventListener('touchmove', onMove);
+          document.removeEventListener('touchend', onEnd);
+          document.removeEventListener('touchcancel', onEnd);
+          if (!drag) return;
+          const to = items().indexOf(drag.item);
+          drag.item.classList.remove('sort-lift');
+          drag.item.style.transform = '';
+          container.classList.remove('sort-active');
+          const from = drag.from;
+          drag = null;
+          if (commit && from !== to && to >= 0) onReorder(from, to);
+        }
+
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('touchend', onEnd);
+        document.addEventListener('touchcancel', onEnd);
+      }, { passive: true });
+    }
+
+    function autoGrow(el) {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = el.scrollHeight + 'px';
+    }
+    function autoGrowAll(root) {
+      (root || document).querySelectorAll('textarea.autogrow').forEach(autoGrow);
+    }
+
+    function moveItem(arr, from, to) {
+      const [m] = arr.splice(from, 1);
+      arr.splice(to, 0, m);
+    }
+
+    /* =========================================================================
+       NAVIGATION & RENDERING
+       ========================================================================= */
+    function switchTab(tab) {
+      currentTab = tab;
+      ['log', 'routines', 'running', 'stats'].forEach(t => {
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          btn.classList.remove('text-iosMuted');
+          btn.classList.add('text-iosCyan');
+        } else {
+          btn.classList.remove('text-iosCyan');
+          btn.classList.add('text-iosMuted');
+        }
+      });
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      const main = document.getElementById('main-content');
+      if (currentTab === 'log') main.innerHTML = renderLogTab();
+      else if (currentTab === 'routines') {
+        main.innerHTML = renderRoutinesTab();
+        enableLongPressSort(document.getElementById('routines-list'), (from, to) => {
+          moveItem(state.routines, from, to);
+          saveState();
+          renderCurrentTab();
+        });
+      }
+      else if (currentTab === 'running') main.innerHTML = renderRunningTab();
+      else if (currentTab === 'stats') {
+        main.innerHTML = renderStatsTab();
+        requestAnimationFrame(drawStatsGroupChart);
+      }
+      updateResumePill();
+    }
+
+    /* =========================================================================
+       1. LOG TAB
+       ========================================================================= */
+    function renderLogTab() {
+      const sorted = getSortedWorkouts();
+      const grouped = {};
+      for (const w of sorted) {
+        const key = getMonthYearKey(w.startTime);
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(w);
+      }
+
+      let bodyHtml = '';
+      const keys = Object.keys(grouped);
+      if (keys.length === 0) {
+        bodyHtml = `
+          <div class="mt-10 bg-iosCard border border-iosBorder rounded-2xl p-8 text-center">
+            <div class="w-12 h-12 rounded-full bg-iosElevated mx-auto flex items-center justify-center text-iosCyan mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            </div>
+            <h3 class="text-white font-semibold text-base mb-1">No Workouts Logged Yet</h3>
+            <p class="text-iosMuted text-sm mb-5">Tap the + button to start your first bodybuilding session.</p>
+            <button onclick="openStartWorkoutModal()" class="px-5 py-2.5 rounded-full btn-primary font-semibold text-sm active:scale-95">Start Workout</button>
+          </div>
+        `;
+      } else {
+        for (const month of keys) {
+          const items = grouped[month];
+          bodyHtml += `
+            <div class="mt-5">
+              <div class="flex items-center justify-between px-1 mb-2">
+                <span class="text-iosMuted text-sm font-medium">${escapeHtml(month)}</span>
+                <span class="text-iosMuted text-sm">${items.length} ${items.length === 1 ? 'Workout' : 'Workouts'}</span>
+              </div>
+              <div class="bg-iosCard border border-iosBorder rounded-2xl divide-y divide-iosBorder overflow-hidden">
+                ${items.map(w => {
+                  const d = new Date(w.startTime);
+                  const wkday = d.toLocaleDateString('en-GB', { weekday: 'short' });
+                  const dayNum = d.getDate();
+                  const trend = getWorkoutOverallTrend(w);
+                  const exLines = (w.exercises || []).map(e => {
+                    const count = (e.sets || []).length;
+                    return `<div class="text-[13px] text-white/80 leading-snug">${count}x ${escapeHtml(e.name)}</div>`;
+                  }).join('');
+                  return `
+                    <button onclick="openWorkoutDetailModal('${w.id}')" class="w-full text-left p-4 flex items-start gap-3.5 active:bg-iosElevated/60 transition-colors">
+                      <div class="w-12 shrink-0 rounded-xl bg-iosElevated py-1.5 text-center border border-white/5">
+                        <div class="text-[11px] text-iosMuted font-medium leading-tight">${wkday}</div>
+                        <div class="text-[18px] text-white font-bold leading-tight mt-0.5">${dayNum}</div>
+                      </div>
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                          <h3 class="font-semibold text-[16px] text-white truncate">${escapeHtml(w.name || 'Workout')}</h3>
+                          <div class="shrink-0 flex items-center gap-1.5">
+                            ${renderTrendBadge(trend, 'sm')}
+                          </div>
+                        </div>
+                        <div class="mt-1 space-y-0.5">
+                          ${exLines || '<div class="text-[13px] text-iosMuted">No exercises</div>'}
+                        </div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <header class="flex items-center justify-between pt-2 pb-2">
+          <h1 class="text-[32px] font-bold tracking-tight text-white">Log</h1>
+          <button onclick="openStartWorkoutModal()" aria-label="New Workout" class="w-10 h-10 rounded-full bg-iosCard border border-iosBorder flex items-center justify-center text-white active:scale-95 transition-transform">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </button>
+        </header>
+        ${bodyHtml}
+      `;
+    }
+
+    function openStartWorkoutModal() {
+      if (state.activeWorkout) {
+        openActiveWorkout();
+        return;
+      }
+      startBlankWorkout();
+    }
+
+    function openWorkoutDetailModal(workoutId) {
+      const w = state.workouts.find(x => x.id === workoutId);
+      if (!w) return;
+      const totalSets = (w.exercises || []).reduce((acc, e) => acc + (e.sets || []).length, 0);
+      const totalVol = volumeKg(w.exercises, false);
+
+      showModal(`
+        <div class="p-5 flex flex-col max-h-[85vh]">
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-iosBorder">
+            <div>
+              <h2 class="text-lg font-bold text-white">${escapeHtml(w.name || 'Workout')}</h2>
+              <div class="text-xs text-iosMuted mt-0.5">${formatDateTime(w.startTime)} • ${formatDurationShort(w.durationSec || 0)}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openEditWorkoutModal('${w.id}')" class="text-iosCyan text-sm font-semibold px-2.5 py-1 rounded-full bg-iosCyan/15">Edit</button>
+              <button onclick="closeModal()" class="text-iosCyan text-sm font-semibold px-2 py-1">Done</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 my-3">
+            <div class="bg-black rounded-xl p-2.5 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Sets</div>
+              <div class="text-base font-bold text-white">${totalSets}</div>
+            </div>
+            <div class="bg-black rounded-xl p-2.5 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Volume</div>
+              <div class="text-base font-bold text-white">${volLabel(totalVol)}</div>
+            </div>
+            <div class="bg-black rounded-xl p-2.5 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Bodyweight</div>
+              <div class="text-base font-bold text-white">${w.bodyweight ? bwLabel(w.bodyweight) : '–'}</div>
+            </div>
+          </div>
+          ${w.notes ? `<div class="text-xs text-iosMuted bg-black rounded-xl p-3 mb-3 border border-iosBorder">${escapeHtml(w.notes)}</div>` : ''}
+          <div class="flex-1 overflow-y-auto space-y-3 pr-0.5">
+            ${(w.exercises || []).map(ex => `
+              <div class="bg-black rounded-xl p-3 border border-iosBorder">
+                <div class="font-semibold text-sm text-white mb-2">${escapeHtml(ex.name)}</div>
+                <div class="space-y-1.5">
+                  ${(ex.sets || []).map((s, idx) => `
+                    <div class="text-[13px]">
+                      <div class="flex items-center justify-between">
+                        <span class="text-iosMuted">Set ${idx + 1}</span>
+                        <span class="text-white font-medium">${wLabel(s.kg, ex.exerciseId)} × ${s.reps || 0} reps</span>
+                      </div>
+                      ${s.notes ? `<div class="text-iosMuted text-xs mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(s.notes)}</div>` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="pt-4 mt-3 border-t border-iosBorder">
+            <button onclick="armDeleteWorkout(this, '${w.id}')" class="w-full py-2.5 rounded-xl bg-iosRed/15 text-iosRed font-semibold text-sm active:scale-[0.99]">Delete Workout</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function armDeleteWorkout(btn, workoutId) {
+      if (btn.dataset.armed === '1') { confirmDeleteWorkout(workoutId); return; }
+      btn.dataset.armed = '1';
+      btn.textContent = 'Tap again to delete';
+      btn.classList.add('bg-iosRed', 'text-white');
+      setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.dataset.armed = '';
+        btn.textContent = 'Delete Workout';
+        btn.classList.remove('bg-iosRed', 'text-white');
+      }, 3000);
+    }
+
+    /* ---------- Edit a saved workout (fix mistakes) ---------- */
+    let editDraft = null;
+
+    function toLocalInput(iso) {
+      const d = new Date(iso);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function openEditWorkoutModal(workoutId) {
+      const w = state.workouts.find(x => x.id === workoutId);
+      if (!w) return;
+      const dur = w.durationSec || 0;
+      const exercises = JSON.parse(JSON.stringify(w.exercises || []));
+      const units = {};
+      exercises.forEach(e => { units[e.exerciseId] = exUnit(e.exerciseId); });
+      editDraft = {
+        id: w.id,
+        name: w.name || '',
+        start: toLocalInput(w.startTime),
+        durH: Math.floor(dur / 3600),
+        durM: Math.round((dur % 3600) / 60),
+        bodyweight: w.bodyweight || '',
+        notes: w.notes || '',
+        exercises,
+        units
+      };
+      renderEditWorkoutModal();
+    }
+
+    function renderEditWorkoutModal(scrollToEnd = false) {
+      const d = editDraft;
+      if (!d) return;
+      const prevScroll = document.getElementById('edit-scroll')?.scrollTop || 0;
+      const field = 'w-full bg-black border border-iosBorder rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-iosCyan';
+
+      const exHtml = d.exercises.map((ex, exIdx) => {
+        const u = d.units[ex.exerciseId] || 'kg';
+        const rows = (ex.sets || []).map((st, sIdx) => `
+          <div class="py-2.5 border-t border-iosBorder/60">
+            <div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 items-center">
+              <span class="text-iosMuted text-sm font-semibold text-center">${sIdx + 1}</span>
+              <input type="number" inputmode="decimal" step="0.5" value="${escapeHtml(st.kg)}" placeholder="0" oninput="editSetField(${exIdx}, ${sIdx}, 'kg', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center focus:outline-none focus:border-iosCyan" />
+              <input type="number" inputmode="numeric" value="${escapeHtml(st.reps)}" placeholder="0" oninput="editSetField(${exIdx}, ${sIdx}, 'reps', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center focus:outline-none focus:border-iosCyan" />
+              <button onclick="editRemoveSet(${exIdx}, ${sIdx})" aria-label="Remove set" class="text-iosMuted p-1 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <textarea rows="1" placeholder="Add a note…" oninput="editSetField(${exIdx}, ${sIdx}, 'notes', this.value); autoGrow(this)" class="autogrow block mt-2 ml-[42px] w-[calc(100%-42px)] bg-black/30 border border-iosBorder/60 rounded-xl px-3 py-2 text-white text-[15px] leading-snug placeholder-iosMuted/60 resize-none overflow-hidden focus:outline-none focus:border-iosCyan">${escapeHtml(st.notes || '')}</textarea>
+          </div>`).join('');
+        return `
+          <div class="bg-black border border-iosBorder rounded-xl p-3">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-semibold text-sm text-white truncate">${escapeHtml(ex.name)}</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="seg" style="width:96px">
+                  <button type="button" onclick="editSetUnit('${ex.exerciseId}', 'kg')" class="${u === 'kg' ? 'on' : ''}" style="padding:5px 0;font-size:12px">kg</button>
+                  <button type="button" onclick="editSetUnit('${ex.exerciseId}', 'lbs')" class="${u === 'lbs' ? 'on' : ''}" style="padding:5px 0;font-size:12px">lbs</button>
+                </div>
+                <button onclick="editRemoveExercise(${exIdx})" aria-label="Remove exercise" class="p-1.5 text-iosMuted">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 text-[12px] text-iosMuted font-medium pb-1">
+              <span class="text-center">#</span><span class="text-center">${u === 'lbs' ? 'Lbs' : 'Kg'}</span><span class="text-center">Reps</span><span></span>
+            </div>
+            ${rows || '<div class="text-xs text-iosMuted py-2">No sets</div>'}
+            <button onclick="editAddSet(${exIdx})" class="mt-1 text-iosCyan text-sm font-medium py-1">+ Add Set</button>
+          </div>`;
+      }).join('');
+
+      showModal(`
+        <div class="flex flex-col max-h-[90vh]">
+          <div class="px-5 pt-5 pb-3 flex items-center justify-between border-b border-iosBorder">
+            <button onclick="cancelEditWorkout()" class="text-iosMuted text-sm font-medium px-1 py-1">Cancel</button>
+            <h2 class="text-base font-bold text-white">Edit Workout</h2>
+            <button onclick="saveEditWorkout()" class="text-iosCyan text-sm font-bold px-1 py-1">Save</button>
+          </div>
+          <div id="edit-scroll" class="flex-1 overflow-y-auto p-5 space-y-3">
+            <input type="text" value="${escapeHtml(d.name)}" placeholder="Workout Name" oninput="editDraft.name = this.value" class="${field} font-semibold" />
+            <div class="bg-black border border-iosBorder rounded-xl divide-y divide-iosBorder">
+              <label class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <span class="text-sm text-white">Start</span>
+                <input type="datetime-local" value="${d.start}" oninput="editDraft.start = this.value" class="bg-transparent text-white text-right focus:outline-none" style="color-scheme:dark" />
+              </label>
+              <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <span class="text-sm text-white">Duration</span>
+                <div class="flex items-center gap-1.5">
+                  <input type="number" inputmode="numeric" min="0" value="${d.durH}" oninput="editDraft.durH = this.value" class="w-12 bg-iosElevated/60 rounded-lg py-1 text-white text-center focus:outline-none" />
+                  <span class="text-iosMuted text-sm">h</span>
+                  <input type="number" inputmode="numeric" min="0" max="59" value="${d.durM}" oninput="editDraft.durM = this.value" class="w-12 bg-iosElevated/60 rounded-lg py-1 text-white text-center focus:outline-none" />
+                  <span class="text-iosMuted text-sm">min</span>
+                </div>
+              </div>
+              <label class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <span class="text-sm text-white">Bodyweight (kg)</span>
+                <input type="number" inputmode="decimal" step="0.1" value="${escapeHtml(d.bodyweight)}" placeholder="–" oninput="editDraft.bodyweight = this.value" class="w-24 bg-transparent text-white text-right placeholder-iosMuted focus:outline-none" />
+              </label>
+            </div>
+            <input type="text" value="${escapeHtml(d.notes)}" placeholder="Notes..." oninput="editDraft.notes = this.value" class="${field}" />
+            ${exHtml}
+            <button onclick="openSelectExerciseModal('edit')" class="w-full py-3 rounded-xl bg-iosElevated text-iosCyan font-medium text-sm">+ Add Exercise</button>
+          </div>
+        </div>
+      `);
+      const sc = document.getElementById('edit-scroll');
+      autoGrowAll(sc);
+      if (sc) sc.scrollTop = scrollToEnd ? sc.scrollHeight : prevScroll;
+    }
+
+    function editSetField(exIdx, sIdx, field, val) {
+      const st = editDraft?.exercises[exIdx]?.sets[sIdx];
+      if (st) st[field] = val;
+    }
+    function editAddSet(exIdx) {
+      const ex = editDraft.exercises[exIdx];
+      const last = ex.sets[ex.sets.length - 1];
+      ex.sets.push({ kg: last ? last.kg : '', reps: '', notes: '' });
+      renderEditWorkoutModal();
+    }
+    function editRemoveSet(exIdx, sIdx) {
+      editDraft.exercises[exIdx].sets.splice(sIdx, 1);
+      renderEditWorkoutModal();
+    }
+    function editRemoveExercise(exIdx) {
+      editDraft.exercises.splice(exIdx, 1);
+      renderEditWorkoutModal();
+    }
+    function editSetUnit(exerciseId, u) {
+      editDraft.units[exerciseId] = u;
+      renderEditWorkoutModal();
+    }
+    function cancelEditWorkout() {
+      const id = editDraft && editDraft.id;
+      editDraft = null;
+      if (id) openWorkoutDetailModal(id); else closeModal();
+    }
+
+    function saveEditWorkout() {
+      const d = editDraft;
+      const w = d && state.workouts.find(x => x.id === d.id);
+      if (!w) return;
+      const start = new Date(d.start);
+      if (!d.start || isNaN(start.getTime())) { showToast('Please enter a valid start time'); return; }
+      const durationSec = Math.max(60, (Math.max(0, parseInt(d.durH) || 0) * 3600) + (Math.max(0, parseInt(d.durM) || 0) * 60));
+      w.name = d.name.trim() || 'Workout';
+      w.startTime = start.toISOString();
+      w.durationSec = durationSec;
+      w.endTime = new Date(start.getTime() + durationSec * 1000).toISOString();
+      w.bodyweight = d.bodyweight;
+      w.notes = d.notes;
+      w.exercises = d.exercises;
+      // Unit changes apply to the exercise everywhere (all its logged history)
+      const changed = [];
+      for (const [exId, u] of Object.entries(d.units)) {
+        const ex = state.exercises.find(e => e.id === exId);
+        if (ex && exUnit(exId) !== u) { ex.unit = u; changed.push(ex.name); }
+      }
+      editDraft = null;
+      saveState();
+      renderCurrentTab();
+      openWorkoutDetailModal(w.id);
+      showToast(changed.length ? `Workout updated · units changed for ${changed.join(', ')}` : 'Workout updated');
+    }
+
+    function confirmDeleteWorkout(workoutId) {
+      state.workouts = state.workouts.filter(w => w.id !== workoutId);
+      saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast('Workout deleted');
+    }
+
+    /* =========================================================================
+       2. ACTIVE WORKOUT VIEW
+       ========================================================================= */
+    function startBlankWorkout() {
+      closeModal();
+      state.activeWorkout = {
+        id: uid(),
+        name: '',
+        startTime: new Date().toISOString(),
+        bodyweight: '',
+        notes: '',
+        exercises: []
+      };
+      saveState();
+      openActiveWorkout();
+    }
+
+    function startWorkoutFromRoutine(routineId) {
+      const routine = state.routines.find(r => r.id === routineId);
+      if (!routine) return;
+      closeModal();
+      const exercises = routine.exercises.map(re => {
+        const exObj = state.exercises.find(e => e.id === re.exerciseId);
+        const name = exObj ? exObj.name : 'Exercise';
+        const setCount = Math.min(5, Math.max(1, parseInt(re.defaultSets) || 2));
+        const sets = Array.from({ length: setCount }, () => ({ kg: '', reps: '', notes: '' }));
+        return { exerciseId: re.exerciseId, name, sets };
+      });
+      state.activeWorkout = {
+        id: uid(),
+        routineId: routine.id,
+        name: routine.name,
+        startTime: new Date().toISOString(),
+        bodyweight: '',
+        notes: '',
+        exercises
+      };
+      saveState();
+      openActiveWorkout();
+    }
+
+    function openActiveWorkout() {
+      if (!state.activeWorkout) return;
+      document.getElementById('active-workout-overlay').classList.remove('hidden');
+      document.getElementById('active-workout-date').textContent = formatDateShort(state.activeWorkout.startTime);
+      renderActiveWorkoutBody();
+      updateResumePill();
+    }
+
+    function minimizeActiveWorkout() {
+      document.getElementById('active-workout-overlay').classList.add('hidden');
+      updateResumePill();
+    }
+
+    function updateResumePill() {
+      const pill = document.getElementById('resume-pill');
+      const overlayOpen = !document.getElementById('active-workout-overlay').classList.contains('hidden');
+      if (state.activeWorkout && !overlayOpen) {
+        pill.classList.remove('hidden');
+        startElapsedTimer();
+      } else {
+        pill.classList.add('hidden');
+        if (!state.activeWorkout) stopElapsedTimer();
+      }
+    }
+
+    function startElapsedTimer() {
+      if (elapsedInterval) clearInterval(elapsedInterval);
+      const tick = () => {
+        if (!state.activeWorkout) return;
+        const sec = (Date.now() - new Date(state.activeWorkout.startTime).getTime()) / 1000;
+        const el = document.getElementById('resume-timer');
+        if (el) el.textContent = formatDurationHMS(sec);
+      };
+      tick();
+      elapsedInterval = setInterval(tick, 1000);
+    }
+
+    function stopElapsedTimer() {
+      if (elapsedInterval) {
+        clearInterval(elapsedInterval);
+        elapsedInterval = null;
+      }
+    }
+
+    function renderActiveWorkoutBody() {
+      const w = state.activeWorkout;
+      if (!w) return;
+      const body = document.getElementById('active-workout-body');
+
+      const infoCard = `
+        <div class="bg-iosCard border border-iosBorder rounded-2xl divide-y divide-iosBorder overflow-hidden">
+          <div class="px-4 py-3">
+            <input type="text" value="${escapeHtml(w.name)}" placeholder="Workout Name" oninput="updateActiveField('name', this.value)" class="w-full bg-transparent text-white placeholder-iosMuted text-[16px] font-medium focus:outline-none" />
+          </div>
+          <div class="px-4 py-3 flex items-center justify-between text-[15px]">
+            <span class="text-white">Start Time</span>
+            <span class="text-iosMuted">${formatDateTime(w.startTime)}</span>
+          </div>
+          <div class="px-4 py-3 flex items-center justify-between text-[15px]">
+            <span class="text-white">Bodyweight (kg)</span>
+            <input type="number" inputmode="decimal" step="0.1" value="${escapeHtml(w.bodyweight)}" placeholder="–" oninput="updateActiveField('bodyweight', this.value)" class="w-24 text-right bg-transparent text-white placeholder-iosMuted focus:outline-none" />
+          </div>
+          <div class="px-4 py-3">
+            <input type="text" value="${escapeHtml(w.notes)}" placeholder="Notes..." oninput="updateActiveField('notes', this.value)" class="w-full bg-transparent text-white placeholder-iosMuted text-[14px] focus:outline-none" />
+          </div>
+        </div>
+      `;
+
+      const exercisesHtml = w.exercises.map((ex, exIdx) => {
+        const hist = getExerciseHistory(ex.exerciseId);
+        const prev = hist.length > 0 ? hist[hist.length - 1] : null;
+        const currBest = getBestSet(ex.sets);
+        const trend = prev && currBest ? getTrendStatus(currBest.score, prev.score) : 'neutral';
+        const lastLine = prev ? `Last: ${wLabel(prev.kg, ex.exerciseId)} × ${prev.reps} reps` : 'First time logging';
+
+        const prevSets = prevSessionSets(ex.exerciseId) || [];
+        const setsRows = ex.sets.map((s, sIdx) => `
+          <div class="py-3 border-t border-iosBorder/70">
+            <div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 items-center">
+              <div class="w-8 h-8 rounded-full border border-iosMuted/60 text-iosMuted text-sm flex items-center justify-center font-semibold">${sIdx + 1}</div>
+              <input type="number" inputmode="decimal" step="0.5" value="${escapeHtml(s.kg)}" placeholder="${prevSets[sIdx] && prevSets[sIdx].kg !== '' ? fmtNum(prevSets[sIdx].kg) : '0'}" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'kg', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center placeholder-white/25 focus:outline-none focus:border-iosCyan" />
+              <input type="number" inputmode="numeric" value="${escapeHtml(s.reps)}" placeholder="${prevSets[sIdx] && prevSets[sIdx].reps !== '' ? escapeHtml(prevSets[sIdx].reps) : '0'}" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'reps', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center placeholder-white/25 focus:outline-none focus:border-iosCyan" />
+              <button onclick="removeActiveSet(${exIdx}, ${sIdx})" aria-label="Remove set" class="text-iosMuted hover:text-iosRed flex items-center justify-center p-1">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div id="delta-${exIdx}-${sIdx}">${renderSetDelta(s, prevSets[sIdx])}</div>
+            <textarea rows="1" placeholder="Add a note…" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'notes', this.value); autoGrow(this)" class="autogrow block mt-2 ml-[42px] w-[calc(100%-42px)] bg-black/30 border border-iosBorder/60 rounded-xl px-3 py-2 text-white text-[15px] leading-snug placeholder-iosMuted/60 resize-none overflow-hidden focus:outline-none focus:border-iosCyan">${escapeHtml(s.notes || '')}</textarea>
+          </div>
+        `).join('');
+
+        return `
+          <div data-sort-idx="${exIdx}" class="bg-iosCard border border-iosBorder rounded-2xl p-4">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <svg class="w-4 h-4 text-iosMuted/70 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 9h14M5 15h14"/></svg>
+                  <h3 class="font-semibold text-[16px] text-white">${escapeHtml(ex.name)}</h3>
+                  <span id="live-trend-${exIdx}">${renderTrendBadge(trend, 'sm')}</span>
+                </div>
+                <div class="text-xs text-iosMuted mt-0.5">${lastLine}</div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="openExerciseChartModal('${ex.exerciseId}')" aria-label="View Chart" class="p-2 text-iosCyan rounded-lg active:bg-iosElevated">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                </button>
+                <button onclick="removeExerciseFromActive(${exIdx})" aria-label="Remove Exercise" class="p-2 text-iosMuted hover:text-iosRed rounded-lg active:bg-iosElevated">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 text-[12px] text-iosMuted font-medium pb-1.5 px-0.5">
+              <span class="text-center">#</span>
+              <button onclick="toggleActiveExerciseUnit(${exIdx})" class="text-center text-iosCyan font-semibold flex items-center justify-center gap-0.5 active:opacity-60">${exUnit(ex.exerciseId) === 'lbs' ? 'Lbs' : 'Kg'}<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4M16 15l-4 4-4-4"/></svg></button>
+              <span class="text-center">Reps</span>
+              <span></span>
+            </div>
+            <div>${setsRows}</div>
+            <div class="pt-3 mt-1 border-t border-iosBorder/70 flex items-center justify-between">
+              <button onclick="addActiveSet(${exIdx})" class="flex items-center gap-1.5 text-iosCyan text-sm font-medium py-1 active:opacity-70">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                Add Set
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      body.innerHTML = `
+        ${infoCard}
+        <div id="active-ex-list" class="space-y-4">${exercisesHtml}</div>
+        <button onclick="openSelectExerciseModal('active')" class="w-full bg-iosCard border border-iosBorder rounded-2xl px-4 py-3.5 flex items-center gap-2.5 text-iosCyan font-medium text-[15px] active:bg-iosElevated transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          Add Exercise
+        </button>
+      `;
+      autoGrowAll(body);
+      enableLongPressSort(document.getElementById('active-ex-list'), (from, to) => {
+        moveItem(state.activeWorkout.exercises, from, to);
+        saveState();
+        renderActiveWorkoutBody();
+      });
+    }
+
+    function updateActiveField(field, val) {
+      if (!state.activeWorkout) return;
+      state.activeWorkout[field] = val;
+      saveState();
+    }
+
+    /* ---------- Previous-session ghost values & per-set deltas ---------- */
+    // Sets from the most recent saved workout that included this exercise
+    function prevSessionSets(exerciseId) {
+      for (const w of getSortedWorkouts()) {
+        const e = (w.exercises || []).find(x => x.exerciseId === exerciseId);
+        if (e && (e.sets || []).some(st => (parseFloat(st.reps) || 0) > 0)) return e.sets;
+      }
+      return null;
+    }
+
+    function deltaPart(cur, prev, prefix) {
+      if (cur === '' || cur == null || prev === '' || prev == null) return '';
+      const c = parseFloat(cur), p = parseFloat(prev);
+      if (!isFinite(c) || !isFinite(p)) return '';
+      const d = Math.round((c - p) * 10) / 10;
+      if (d === 0) return `<span class="text-iosMuted font-semibold">= ${prefix}</span>`;
+      const up = d > 0;
+      return `<span class="${up ? 'text-iosGreen' : 'text-iosRed'} font-bold">${up ? '▲' : '▼'} ${prefix}${fmtNum(Math.abs(d))}</span>`;
+    }
+
+    function renderSetDelta(set, prevSet) {
+      if (!set || !prevSet) return '';
+      const w = deltaPart(set.kg, prevSet.kg, 'W');
+      let r = deltaPart(set.reps, prevSet.reps, '');
+      // Heavier than last time: reps aren't comparable, so mark them as a new baseline
+      const wUp = set.kg !== '' && prevSet.kg !== '' && (parseFloat(set.kg) - parseFloat(prevSet.kg)) > 0.05;
+      if (wUp && set.reps !== '' && set.reps != null) r = '<span class="text-iosCyan font-bold">New</span>';
+      if (!w && !r) return '';
+      return `<div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 mt-1.5 text-[13px] text-center"><span></span><span>${w}</span><span>${r}</span><span></span></div>`;
+    }
+
+    function updateActiveSet(exIdx, setIdx, field, val) {
+      if (!state.activeWorkout) return;
+      const ex = state.activeWorkout.exercises[exIdx];
+      if (!ex || !ex.sets[setIdx]) return;
+      ex.sets[setIdx][field] = val;
+      saveState();
+
+      // Update live progression badge without re-rendering inputs
+      const hist = getExerciseHistory(ex.exerciseId);
+      const prev = hist.length > 0 ? hist[hist.length - 1] : null;
+      const currBest = getBestSet(ex.sets);
+      const trend = prev && currBest ? getTrendStatus(currBest.score, prev.score) : 'neutral';
+      const badgeEl = document.getElementById(`live-trend-${exIdx}`);
+      if (badgeEl) badgeEl.innerHTML = renderTrendBadge(trend, 'sm');
+
+      if (field === 'kg' || field === 'reps') {
+        const prevSets = prevSessionSets(ex.exerciseId);
+        const dEl = document.getElementById(`delta-${exIdx}-${setIdx}`);
+        if (dEl) dEl.innerHTML = renderSetDelta(ex.sets[setIdx], prevSets && prevSets[setIdx]);
+      }
+    }
+
+    function addActiveSet(exIdx) {
+      if (!state.activeWorkout) return;
+      const ex = state.activeWorkout.exercises[exIdx];
+      const prevSet = ex.sets[ex.sets.length - 1];
+      const ghosts = prevSessionSets(ex.exerciseId);
+      const hasGhost = ghosts && ghosts[ex.sets.length];
+      ex.sets.push({ kg: hasGhost ? '' : (prevSet ? prevSet.kg : ''), reps: '', notes: '' });
+      saveState();
+      renderActiveWorkoutBody();
+    }
+
+    function removeActiveSet(exIdx, setIdx) {
+      if (!state.activeWorkout) return;
+      state.activeWorkout.exercises[exIdx].sets.splice(setIdx, 1);
+      saveState();
+      renderActiveWorkoutBody();
+    }
+
+    function removeExerciseFromActive(exIdx) {
+      if (!state.activeWorkout) return;
+      state.activeWorkout.exercises.splice(exIdx, 1);
+      saveState();
+      renderActiveWorkoutBody();
+    }
+
+    /* Rest Timer */
+    function openRestTimerPicker() {
+      showModal(`
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-white">Rest Timer</h2>
+            <button onclick="closeModal()" class="text-iosMuted text-sm">Close</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            ${[60, 90, 120, 180].map(sec => `
+              <button onclick="startRestTimer(${sec})" class="py-3.5 rounded-xl bg-iosElevated text-white font-semibold text-base active:bg-iosCyan active:text-black transition">
+                ${sec}s (${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')})
+              </button>
+            `).join('')}
+          </div>
+          ${restSecondsRemaining > 0 ? `
+            <button onclick="stopRestTimer(); closeModal();" class="w-full py-3 rounded-xl bg-iosRed/15 text-iosRed font-semibold text-sm">Stop Timer</button>
+          ` : ''}
+        </div>
+      `);
+    }
+
+    function startRestTimer(seconds) {
+      closeModal();
+      stopRestTimer();
+      restSecondsRemaining = seconds;
+      updateRestLabel();
+      restTimerInterval = setInterval(() => {
+        restSecondsRemaining--;
+        if (restSecondsRemaining <= 0) {
+          stopRestTimer();
+          showToast('Rest complete! Ready for next set.');
+        } else {
+          updateRestLabel();
+        }
+      }, 1000);
+    }
+
+    function stopRestTimer() {
+      if (restTimerInterval) clearInterval(restTimerInterval);
+      restTimerInterval = null;
+      restSecondsRemaining = 0;
+      updateRestLabel();
+    }
+
+    function updateRestLabel() {
+      const label = document.getElementById('rest-timer-label');
+      if (!label) return;
+      if (restSecondsRemaining > 0) {
+        const m = Math.floor(restSecondsRemaining / 60);
+        const s = restSecondsRemaining % 60;
+        label.textContent = `${m}:${String(s).padStart(2, '0')}`;
+        label.classList.add('text-iosOrange');
+      } else {
+        label.textContent = 'Rest';
+        label.classList.remove('text-iosOrange');
+      }
+    }
+
+    /* =========================================================================
+       3. END-OF-WORKOUT REVIEW MODAL
+       ========================================================================= */
+    let reviewDurationSec = 0;
+
+    function findLinkedRoutine(w) {
+      return state.routines.find(r => r.id === w.routineId)
+        || state.routines.find(r => r.name.trim().toLowerCase() === (w.name || '').trim().toLowerCase() && (w.name || '').trim());
+    }
+
+    function openWorkoutReviewModal() {
+      const w = state.activeWorkout;
+      if (!w) return;
+      reviewDurationSec = Math.max(60, Math.floor((Date.now() - new Date(w.startTime).getTime()) / 1000));
+      let totalSets = 0;
+      let totalVol = 0;
+
+      const summaryRows = w.exercises.map(ex => {
+        const validSets = ex.sets.filter(s => (parseFloat(s.reps) || 0) > 0);
+        totalSets += validSets.length;
+        totalVol += volumeKg([ex], true);
+        const currBest = getBestSet(validSets);
+        const hist = getExerciseHistory(ex.exerciseId);
+        const prev = hist.length > 0 ? hist[hist.length - 1] : null;
+        const trend = currBest && prev ? getTrendStatus(currBest.score, prev.score) : 'neutral';
+        const bestText = currBest ? `${wLabel(currBest.kg, ex.exerciseId)} × ${currBest.reps}` : 'No sets';
+        return `
+          <div class="flex items-center justify-between py-2 border-b border-iosBorder/60 last:border-0 text-sm">
+            <span class="text-white font-medium truncate pr-2">${escapeHtml(ex.name)}</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-iosMuted text-xs">${bestText}</span>
+              ${renderTrendBadge(trend, 'sm')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const linked = findLinkedRoutine(w);
+      const presetLabel = linked ? `Update “${escapeHtml(linked.name)}” preset` : 'Save as a new preset';
+      const presetHint = linked
+        ? 'Saves this workout’s exercises, order and set counts to the preset.'
+        : 'Adds this workout to your Routines for 1-tap starts.';
+      const hrs = Math.floor(reviewDurationSec / 3600);
+      const mins = Math.round((reviewDurationSec % 3600) / 60);
+
+      showModal(`
+        <div class="p-5 flex flex-col max-h-[88vh] overflow-y-auto">
+          <h2 class="text-xl font-bold text-white mb-1">Session Review</h2>
+          <p class="text-xs text-iosMuted mb-4">Confirm your stats to save and update progression charts.</p>
+
+          <div class="grid grid-cols-3 gap-2 mb-2">
+            <button onclick="toggleDurationEditor()" class="bg-black rounded-xl p-3 text-center border border-iosCyan/40 active:scale-[0.98]">
+              <div class="text-[11px] text-iosMuted flex items-center justify-center gap-1">Duration
+                <svg class="w-3 h-3 text-iosCyan" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.2 5.2l3.6 3.6M4 20l4.5-1 10.3-10.3a2.5 2.5 0 00-3.5-3.5L5 15.5 4 20z"/></svg>
+              </div>
+              <div id="review-duration" class="text-sm font-bold text-white mt-0.5">${formatDurationShort(reviewDurationSec)}</div>
+            </button>
+            <div class="bg-black rounded-xl p-3 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Total Sets</div>
+              <div class="text-sm font-bold text-white mt-0.5">${totalSets}</div>
+            </div>
+            <div class="bg-black rounded-xl p-3 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Volume</div>
+              <div class="text-sm font-bold text-white mt-0.5">${volLabel(totalVol)}</div>
+            </div>
+          </div>
+
+          <div id="duration-editor" class="hidden bg-black rounded-xl border border-iosBorder p-3 mb-2">
+            <div class="text-xs text-iosMuted mb-2">Workout length</div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="flex items-center gap-2 bg-iosElevated/60 rounded-lg px-3 py-2">
+                <input id="dur-h" type="number" inputmode="numeric" min="0" value="${hrs}" oninput="updateReviewDuration()" class="w-full bg-transparent text-white text-center focus:outline-none" />
+                <span class="text-iosMuted text-sm">h</span>
+              </label>
+              <label class="flex items-center gap-2 bg-iosElevated/60 rounded-lg px-3 py-2">
+                <input id="dur-m" type="number" inputmode="numeric" min="0" max="59" value="${mins}" oninput="updateReviewDuration()" class="w-full bg-transparent text-white text-center focus:outline-none" />
+                <span class="text-iosMuted text-sm">min</span>
+              </label>
+            </div>
+          </div>
+
+          ${w.bodyweight ? `<div class="text-xs text-iosMuted mb-3 mt-1 px-1">Bodyweight: <span class="text-white font-semibold">${bwLabel(w.bodyweight)}</span></div>` : '<div class="mb-2"></div>'}
+
+          <div class="bg-black rounded-xl px-3.5 py-2 border border-iosBorder overflow-y-auto max-h-48 mb-3">
+            ${summaryRows || '<div class="text-xs text-iosMuted py-2">No exercises added.</div>'}
+          </div>
+
+          ${w.exercises.length > 0 ? `
+          <label class="bg-black rounded-xl border border-iosBorder px-3.5 py-3 mb-5 flex items-center justify-between gap-3">
+            <span class="min-w-0">
+              <span class="block text-sm text-white font-medium">${presetLabel}</span>
+              <span class="block text-[11px] text-iosMuted mt-0.5">${presetHint}</span>
+            </span>
+            <input id="review-update-preset" type="checkbox" class="ios-switch" />
+          </label>` : '<div class="mb-3"></div>'}
+
+          <div class="space-y-2.5">
+            <button onclick="confirmFinishWorkout()" class="w-full py-3.5 rounded-xl btn-primary font-semibold text-[15px] active:scale-[0.99]">
+              Confirm & Update Charts
+            </button>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button onclick="closeModal()" class="py-2.5 rounded-xl bg-iosElevated text-white font-medium text-sm">Back to Workout</button>
+              <button onclick="discardActiveWorkout()" class="py-2.5 rounded-xl bg-iosRed/15 text-iosRed font-medium text-sm">Discard</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function toggleDurationEditor() {
+      const ed = document.getElementById('duration-editor');
+      ed.classList.toggle('hidden');
+      if (!ed.classList.contains('hidden')) setTimeout(() => document.getElementById('dur-h')?.focus(), 50);
+    }
+
+    function updateReviewDuration() {
+      const h = Math.max(0, parseInt(document.getElementById('dur-h').value) || 0);
+      const m = Math.max(0, parseInt(document.getElementById('dur-m').value) || 0);
+      reviewDurationSec = Math.max(60, h * 3600 + m * 60);
+      document.getElementById('review-duration').textContent = formatDurationShort(reviewDurationSec);
+    }
+
+    function confirmFinishWorkout() {
+      const w = state.activeWorkout;
+      if (!w) return;
+      const durationSec = reviewDurationSec || Math.max(60, Math.floor((Date.now() - new Date(w.startTime).getTime()) / 1000));
+      const updatePreset = !!document.getElementById('review-update-preset')?.checked;
+      const finished = {
+        ...w,
+        name: w.name.trim() || 'Workout',
+        endTime: new Date(new Date(w.startTime).getTime() + durationSec * 1000).toISOString(),
+        durationSec
+      };
+
+      let presetMsg = '';
+      if (updatePreset && w.exercises.length > 0) {
+        const presetExercises = w.exercises.map(ex => {
+          const done = ex.sets.filter(st => (parseFloat(st.reps) || 0) > 0).length || ex.sets.length;
+          return { exerciseId: ex.exerciseId, defaultSets: Math.min(5, Math.max(1, done)) };
+        });
+        const linked = findLinkedRoutine(w);
+        if (linked) {
+          linked.exercises = presetExercises;
+          presetMsg = ' · preset updated';
+        } else {
+          state.routines.push({ id: uid(), name: finished.name, exercises: presetExercises });
+          presetMsg = ' · preset saved';
+        }
+      }
+
+      state.workouts.push(finished);
+      state.activeWorkout = null;
+      stopRestTimer();
+      stopElapsedTimer();
+      saveState();
+      closeModal();
+      document.getElementById('active-workout-overlay').classList.add('hidden');
+      switchTab('log');
+      showToast('Workout saved' + presetMsg);
+    }
+
+    function discardActiveWorkout() {
+      state.activeWorkout = null;
+      stopRestTimer();
+      stopElapsedTimer();
+      saveState();
+      closeModal();
+      document.getElementById('active-workout-overlay').classList.add('hidden');
+      renderCurrentTab();
+      showToast('Workout discarded');
+    }
+
+    /* =========================================================================
+       EXERCISE SELECTOR & CREATION (ZERO PRE-POPULATED EXERCISES)
+       ========================================================================= */
+    let exercisePickerContext = 'active'; // 'active' or 'routine'
+    let exerciseSearchQuery = '';
+    let selectedCategoryFilter = null;
+
+    function openSelectExerciseModal(context) {
+      exercisePickerContext = context;
+      exerciseSearchQuery = '';
+      selectedCategoryFilter = null;
+      renderSelectExerciseModal();
+    }
+
+    function renderSelectExerciseModal() {
+      const filtered = state.exercises.filter(e => {
+        const matchSearch = e.name.toLowerCase().includes(exerciseSearchQuery.toLowerCase());
+        const matchCat = !selectedCategoryFilter || e.category === selectedCategoryFilter;
+        return matchSearch && matchCat;
+      });
+
+      let listHtml = '';
+      if (!selectedCategoryFilter && !exerciseSearchQuery) {
+        // Show clean muscle group categories like RepCount
+        listHtml = CATEGORIES.map(cat => {
+          const count = state.exercises.filter(e => e.category === cat).length;
+          return `
+            <button onclick="filterExerciseCategory('${cat}')" class="w-full flex items-center justify-between px-4 py-3.5 border-b border-iosBorder/70 active:bg-iosElevated text-left">
+              <span class="text-[15px] text-white font-medium">${cat}</span>
+              <div class="flex items-center gap-2 text-iosMuted">
+                <span class="text-xs">${count}</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+              </div>
+            </button>
+          `;
+        }).join('');
+      } else {
+        if (filtered.length === 0) {
+          listHtml = `
+            <div class="p-8 text-center">
+              <p class="text-iosMuted text-sm mb-3">No exercises found${selectedCategoryFilter ? ' in ' + selectedCategoryFilter : ''}.</p>
+              <button onclick="openCreateExerciseModal('${selectedCategoryFilter || 'Chest'}')" class="px-4 py-2 rounded-full btn-primary font-semibold text-sm">+ Create Exercise</button>
+            </div>
+          `;
+        } else {
+          listHtml = filtered.map(e => `
+            <button onclick="pickExercise('${e.id}')" class="w-full flex items-center justify-between px-4 py-3.5 border-b border-iosBorder/70 active:bg-iosElevated text-left">
+              <div>
+                <div class="text-[15px] text-white font-medium">${escapeHtml(e.name)}</div>
+                <div class="text-xs text-iosMuted">${escapeHtml(e.category)}</div>
+              </div>
+              <span class="text-iosCyan text-sm font-semibold">Add</span>
+            </button>
+          `).join('');
+        }
+      }
+
+      showModal(`
+        <div class="flex flex-col h-[80vh]">
+          <div class="p-4 border-b border-iosBorder flex items-center justify-between">
+            ${selectedCategoryFilter
+              ? `<button onclick="filterExerciseCategory(null)" class="text-iosCyan text-sm font-medium flex items-center gap-1">‹ Back</button>`
+              : `<button onclick="cancelExercisePicker()" class="text-iosMuted text-sm font-medium">Cancel</button>`
+            }
+            <h2 class="text-base font-bold text-white">${selectedCategoryFilter || 'Select Exercise'}</h2>
+            <button onclick="openCreateExerciseModal('${selectedCategoryFilter || 'Chest'}')" class="text-iosCyan text-sm font-semibold">+ New</button>
+          </div>
+          <div class="px-4 py-3 border-b border-iosBorder">
+            <input type="text" value="${escapeHtml(exerciseSearchQuery)}" placeholder="Search Exercises" oninput="onExerciseSearch(this.value)" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-2 text-sm text-white placeholder-iosMuted focus:outline-none focus:border-iosCyan" />
+          </div>
+          <div class="flex-1 overflow-y-auto">
+            ${listHtml}
+          </div>
+        </div>
+      `);
+    }
+
+    function filterExerciseCategory(cat) {
+      selectedCategoryFilter = cat;
+      renderSelectExerciseModal();
+    }
+
+    function onExerciseSearch(val) {
+      exerciseSearchQuery = val;
+      renderSelectExerciseModal();
+    }
+
+    function openCreateExerciseModal(defaultCat = 'Chest') {
+      showModal(`
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-white">New Exercise</h2>
+            <button onclick="renderSelectExerciseModal()" class="text-iosMuted text-sm">Back</button>
+          </div>
+          <div>
+            <label class="block text-xs text-iosMuted mb-1.5">Exercise Name</label>
+            <input id="new-ex-name" type="text" placeholder="e.g. Incline Dumbbell Press" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white text-sm focus:outline-none focus:border-iosCyan" />
+          </div>
+          <div>
+            <label class="block text-xs text-iosMuted mb-2">Muscle Group</label>
+            <input id="new-ex-cat" type="hidden" value="${defaultCat}" />
+            <input id="new-ex-unit" type="hidden" value="${lastNewExUnit}" />
+            <div class="flex flex-wrap gap-2">
+              ${CATEGORIES.map(c => `<button type="button" data-cat="${c}" onclick="selectNewExCat('${c}')" class="chip new-ex-chip ${c === defaultCat ? 'chip-on' : ''}">${c}</button>`).join('')}
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <label class="text-xs text-iosMuted">Weight unit</label>
+            <div class="seg" id="new-ex-unit-seg" style="width:120px">
+              <button type="button" data-u="kg" onclick="selectNewExUnit('kg')" class="${lastNewExUnit === 'kg' ? 'on' : ''}">kg</button>
+              <button type="button" data-u="lbs" onclick="selectNewExUnit('lbs')" class="${lastNewExUnit === 'lbs' ? 'on' : ''}">lbs</button>
+            </div>
+          </div>
+          <button onclick="createNewExercise()" class="w-full py-3.5 rounded-xl btn-primary font-semibold text-[15px]">Save & Add</button>
+        </div>
+      `);
+      setTimeout(() => document.getElementById('new-ex-name')?.focus(), 50);
+    }
+
+    function selectNewExUnit(u) {
+      document.getElementById('new-ex-unit').value = u;
+      document.querySelectorAll('#new-ex-unit-seg button').forEach(b => b.classList.toggle('on', b.dataset.u === u));
+    }
+
+    function selectNewExCat(cat) {
+      document.getElementById('new-ex-cat').value = cat;
+      document.querySelectorAll('.new-ex-chip').forEach(b => b.classList.toggle('chip-on', b.dataset.cat === cat));
+    }
+
+    function renameExercise(exerciseId, newName) {
+      const name = (newName || '').trim();
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex || !name || name === ex.name) return;
+      ex.name = name;
+      const fix = list => (list || []).forEach(w => (w.exercises || []).forEach(e => { if (e.exerciseId === exerciseId) e.name = name; }));
+      fix(state.workouts);
+      if (state.activeWorkout) fix([state.activeWorkout]);
+      saveState();
+      renderCurrentTab();
+      if (state.activeWorkout && !document.getElementById('active-workout-overlay').classList.contains('hidden')) renderActiveWorkoutBody();
+      openExerciseChartModal(exerciseId);
+      showToast('Exercise renamed');
+    }
+
+    function setExerciseCategory(exerciseId, cat) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return;
+      ex.category = cat;
+      saveState();
+      renderCurrentTab();
+      openExerciseChartModal(exerciseId);
+    }
+
+    function createNewExercise() {
+      const nameInput = document.getElementById('new-ex-name');
+      const catInput = document.getElementById('new-ex-cat');
+      const name = (nameInput?.value || '').trim();
+      if (!name) {
+        showToast('Please enter an exercise name');
+        return;
+      }
+      const u = document.getElementById('new-ex-unit')?.value === 'lbs' ? 'lbs' : 'kg';
+      lastNewExUnit = u;
+      const newEx = { id: uid(), name, category: catInput.value, unit: u };
+      state.exercises.push(newEx);
+      saveState();
+      pickExercise(newEx.id);
+    }
+
+    function pickExercise(exerciseId) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return;
+      if (exercisePickerContext === 'active') {
+        state.activeWorkout.exercises.push({
+          exerciseId: ex.id,
+          name: ex.name,
+          sets: [{ kg: '', reps: '', notes: '' }]
+        });
+        saveState();
+        closeModal();
+        renderActiveWorkoutBody();
+      } else if (exercisePickerContext === 'routine') {
+        routineDraft.exercises.push({ exerciseId: ex.id, defaultSets: 2 });
+        renderRoutineEditorModal();
+      } else if (exercisePickerContext === 'edit' && editDraft) {
+        editDraft.exercises.push({ exerciseId: ex.id, name: ex.name, sets: [{ kg: '', reps: '', notes: '' }] });
+        renderEditWorkoutModal(true);
+      }
+    }
+
+    function cancelExercisePicker() {
+      if (exercisePickerContext === 'routine' && routineDraft) renderRoutineEditorModal();
+      else if (exercisePickerContext === 'edit' && editDraft) renderEditWorkoutModal();
+      else closeModal();
+    }
+
+    /* =========================================================================
+       4. ROUTINES TAB (PRESET WORKOUTS)
+       ========================================================================= */
+    let routineDraft = null;
+
+    function renderRoutinesTab() {
+      let content = '';
+      if (state.routines.length === 0) {
+        content = `
+          <div class="mt-10 bg-iosCard border border-iosBorder rounded-2xl p-8 text-center">
+            <h3 class="text-white font-semibold text-base mb-1">No Preset Routines</h3>
+            <p class="text-iosMuted text-sm mb-5">Save your bodybuilding splits (e.g. Push, Pull, Legs) for 1-tap workout starts.</p>
+            <button onclick="openRoutineEditor()" class="px-5 py-2.5 rounded-full btn-primary font-semibold text-sm">Create Routine</button>
+          </div>
+        `;
+      } else {
+        content = `<div id="routines-list" class="space-y-3 mt-4">` + state.routines.map((r, rIdx) => {
+          const exRows = r.exercises.map(re => {
+            const exObj = state.exercises.find(e => e.id === re.exerciseId);
+            const name = exObj ? exObj.name : 'Deleted Exercise';
+            const { trend } = getExerciseLatestTrend(re.exerciseId);
+            return `
+              <div class="flex items-center justify-between text-[13px] py-1">
+                <span class="text-white/85">${re.defaultSets}x ${escapeHtml(name)}</span>
+                ${renderTrendBadge(trend, 'sm')}
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div data-sort-idx="${rIdx}" class="bg-iosCard border border-iosBorder rounded-2xl p-4">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="font-bold text-[17px] text-white flex items-center gap-2"><svg class="w-4 h-4 text-iosMuted/70 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 9h14M5 15h14"/></svg>${escapeHtml(r.name)}</h3>
+                <div class="flex items-center gap-2">
+                  <button onclick="openRoutineEditor('${r.id}')" class="text-iosMuted text-xs font-medium px-2 py-1">Edit</button>
+                  <button onclick="startWorkoutFromRoutine('${r.id}')" class="px-4 py-1.5 rounded-full btn-primary font-semibold text-xs active:scale-95">Start</button>
+                </div>
+              </div>
+              <div class="divide-y divide-iosBorder/40">
+                ${exRows || '<div class="text-xs text-iosMuted">No exercises in routine</div>'}
+              </div>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+
+      return `
+        <header class="flex items-center justify-between pt-2 pb-2">
+          <h1 class="text-[32px] font-bold tracking-tight text-white">Routines</h1>
+          <button onclick="openRoutineEditor()" aria-label="New Routine" class="w-10 h-10 rounded-full bg-iosCard border border-iosBorder flex items-center justify-center text-white active:scale-95">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </button>
+        </header>
+        ${content}
+      `;
+    }
+
+    function openRoutineEditor(routineId = null) {
+      if (routineId) {
+        const existing = state.routines.find(r => r.id === routineId);
+        routineDraft = existing ? JSON.parse(JSON.stringify(existing)) : { id: uid(), name: '', exercises: [] };
+      } else {
+        routineDraft = { id: uid(), name: '', exercises: [] };
+      }
+      renderRoutineEditorModal();
+    }
+
+    function renderRoutineEditorModal() {
+      const isEdit = state.routines.some(r => r.id === routineDraft.id);
+      const exList = routineDraft.exercises.map((re, idx) => {
+        const exObj = state.exercises.find(e => e.id === re.exerciseId);
+        return `
+          <div data-sort-idx="${idx}" class="flex items-center justify-between bg-black border border-iosBorder rounded-xl px-3 py-2.5">
+            <span class="flex items-center gap-2.5 min-w-0 pr-2"><svg class="w-4 h-4 text-iosMuted/70 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 9h14M5 15h14"/></svg><span class="text-sm text-white font-medium truncate">${escapeHtml(exObj ? exObj.name : 'Exercise')}</span></span>
+            <div class="flex items-center gap-2 shrink-0">
+              <select onchange="updateRoutineDraftSets(${idx}, this.value)" class="bg-iosElevated text-white text-xs rounded-lg px-2 py-1 focus:outline-none">
+                ${[1,2,3,4,5].map(n => `<option value="${n}" ${re.defaultSets == n ? 'selected' : ''}>${n} ${n===1?'set':'sets'}</option>`).join('')}
+              </select>
+              <button onclick="removeRoutineDraftEx(${idx})" class="text-iosMuted hover:text-iosRed p-1">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      showModal(`
+        <div class="p-5 flex flex-col max-h-[85vh]">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-bold text-white">${isEdit ? 'Edit Routine' : 'New Routine'}</h2>
+            <button onclick="closeModal()" class="text-iosMuted text-sm">Cancel</button>
+          </div>
+          <input type="text" value="${escapeHtml(routineDraft.name)}" placeholder="Routine Name (e.g. Chest & Biceps)" oninput="routineDraft.name = this.value" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white text-sm mb-4 focus:outline-none focus:border-iosCyan" />
+          <div id="routine-ex-list" class="flex-1 overflow-y-auto space-y-2 mb-4">
+            ${exList || '<p class="text-xs text-iosMuted text-center py-4">Add exercises to this preset routine.</p>'}
+          </div>
+          ${routineDraft.exercises.length > 1 ? '<p class="text-[11px] text-iosMuted text-center -mt-2 mb-3">Hold and drag to reorder</p>' : ''}
+          <button onclick="openSelectExerciseModal('routine')" class="w-full py-2.5 rounded-xl bg-iosElevated text-iosCyan font-medium text-sm mb-3">+ Add Exercise</button>
+          <div class="space-y-2">
+            <button onclick="saveRoutineDraft()" class="w-full py-3 rounded-xl btn-primary font-semibold text-sm">Save Routine</button>
+            ${isEdit ? `<button onclick="deleteRoutine('${routineDraft.id}')" class="w-full py-2.5 rounded-xl bg-iosRed/15 text-iosRed font-semibold text-sm">Delete Routine</button>` : ''}
+          </div>
+        </div>
+      `);
+      enableLongPressSort(document.getElementById('routine-ex-list'), (from, to) => {
+        moveItem(routineDraft.exercises, from, to);
+        renderRoutineEditorModal();
+      });
+    }
+
+    function updateRoutineDraftSets(idx, val) {
+      routineDraft.exercises[idx].defaultSets = parseInt(val) || 2;
+    }
+
+    function removeRoutineDraftEx(idx) {
+      routineDraft.exercises.splice(idx, 1);
+      renderRoutineEditorModal();
+    }
+
+    function saveRoutineDraft() {
+      if (!routineDraft.name.trim()) {
+        showToast('Please enter a routine name');
+        return;
+      }
+      const idx = state.routines.findIndex(r => r.id === routineDraft.id);
+      if (idx >= 0) state.routines[idx] = routineDraft;
+      else state.routines.push(routineDraft);
+      saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast('Routine saved');
+    }
+
+    function deleteRoutine(id) {
+      state.routines = state.routines.filter(r => r.id !== id);
+      saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast('Routine deleted');
+    }
+
+    /* =========================================================================
+       5. RUNNING TAB (BEGINNER PROGRESSION TRACKER)
+       ========================================================================= */
+    function renderRunningTab() {
+      const sorted = getSortedRuns();
+      const grouped = {};
+      for (const r of sorted) {
+        const key = getMonthYearKey(r.date);
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(r);
+      }
+
+      let bodyHtml = '';
+      if (sorted.length === 0) {
+        bodyHtml = `
+          <div class="mt-8 bg-iosCard border border-iosBorder rounded-2xl p-8 text-center">
+            <h3 class="text-white font-semibold text-base mb-1">Start Your Running Journey</h3>
+            <p class="text-iosMuted text-sm mb-5">Every run counts. Log your distance and time to track your fitness improving over time.</p>
+            <button onclick="openLogRunModal()" class="px-5 py-2.5 rounded-full btn-primary font-semibold text-sm">+ Log First Run</button>
+          </div>
+        `;
+      } else {
+        bodyHtml += `
+          <button onclick="openRunningChartModal()" class="w-full mt-3 bg-iosCard border border-iosBorder rounded-2xl px-4 py-3.5 flex items-center justify-between active:bg-iosElevated transition">
+            <div class="flex items-center gap-3">
+              <span class="w-8 h-8 rounded-lg bg-iosCyan/15 text-iosCyan flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+              </span>
+              <span class="text-sm font-semibold text-white">View Running Charts</span>
+            </div>
+            <span class="text-iosMuted text-sm">›</span>
+          </button>
+        `;
+
+        for (const month of Object.keys(grouped)) {
+          const items = grouped[month];
+          bodyHtml += `
+            <div class="mt-5">
+              <div class="flex items-center justify-between px-1 mb-2">
+                <span class="text-iosMuted text-sm font-medium">${escapeHtml(month)}</span>
+                <span class="text-iosMuted text-sm">${items.length} ${items.length === 1 ? 'Run' : 'Runs'}</span>
+              </div>
+              <div class="bg-iosCard border border-iosBorder rounded-2xl divide-y divide-iosBorder overflow-hidden">
+                ${items.map(r => {
+                  const idxInSorted = sorted.findIndex(x => x.id === r.id);
+                  const prevRun = sorted[idxInSorted + 1] || null;
+                  const trend = getRunTrend(r, prevRun);
+                  const d = new Date(r.date);
+                  return `
+                    <div class="p-4 flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-3.5">
+                        <div class="w-12 shrink-0 rounded-xl bg-iosElevated py-1.5 text-center border border-white/5">
+                          <div class="text-[11px] text-iosMuted font-medium">${d.toLocaleDateString('en-GB', { weekday: 'short' })}</div>
+                          <div class="text-[18px] text-white font-bold">${d.getDate()}</div>
+                        </div>
+                        <div>
+                          <div class="flex items-center gap-2">
+                            <span class="font-bold text-[16px] text-white">${r.distanceKm.toFixed(2)} km</span>
+                            ${renderTrendBadge(trend, 'sm')}
+                          </div>
+                          <div class="text-xs text-iosMuted mt-0.5">${formatDurationShort(r.durationSec)} • ${formatPace(r.paceSecPerKm)} • Effort ${r.effort}/5</div>
+                          ${r.notes ? `<div class="text-xs text-white/70 mt-1">${escapeHtml(r.notes)}</div>` : ''}
+                        </div>
+                      </div>
+                      <button onclick="deleteRun('${r.id}')" aria-label="Delete Run" class="text-iosMuted hover:text-iosRed p-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <header class="flex items-center justify-between pt-2 pb-2">
+          <h1 class="text-[32px] font-bold tracking-tight text-white">Running</h1>
+          <button onclick="openLogRunModal()" class="px-4 py-2 rounded-full btn-primary font-semibold text-sm active:scale-95">+ Log Run</button>
+        </header>
+        ${bodyHtml}
+      `;
+    }
+
+    function openLogRunModal() {
+      showModal(`
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-white">Log Run</h2>
+            <button onclick="closeModal()" class="text-iosMuted text-sm">Cancel</button>
+          </div>
+          <div>
+            <label class="block text-xs text-iosMuted mb-1">Distance (km)</label>
+            <input id="run-dist" type="number" inputmode="decimal" step="0.01" placeholder="e.g. 2.5" oninput="updateLiveRunPace()" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white text-base focus:outline-none focus:border-iosCyan" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-iosMuted mb-1">Minutes</label>
+              <input id="run-min" type="number" inputmode="numeric" placeholder="20" oninput="updateLiveRunPace()" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white text-base focus:outline-none focus:border-iosCyan" />
+            </div>
+            <div>
+              <label class="block text-xs text-iosMuted mb-1">Seconds</label>
+              <input id="run-sec" type="number" inputmode="numeric" placeholder="00" oninput="updateLiveRunPace()" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white text-base focus:outline-none focus:border-iosCyan" />
+            </div>
+          </div>
+          <div class="bg-black border border-iosBorder rounded-xl px-4 py-2.5 flex items-center justify-between text-sm">
+            <span class="text-iosMuted">Calculated Pace</span>
+            <span id="live-run-pace" class="text-iosCyan font-semibold">--:-- /km</span>
+          </div>
+          <div>
+            <label class="block text-xs text-iosMuted mb-1.5">Effort (1 Easy – 5 Max)</label>
+            <select id="run-effort" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white text-sm focus:outline-none focus:border-iosCyan">
+              <option value="1">1 - Very Easy</option>
+              <option value="2">2 - Easy</option>
+              <option value="3" selected>3 - Moderate</option>
+              <option value="4">4 - Hard</option>
+              <option value="5">5 - All Out</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-iosMuted mb-1">Notes</label>
+            <input id="run-notes" type="text" placeholder="How did it feel?" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-iosCyan" />
+          </div>
+          <button onclick="openRunReviewModal()" class="w-full py-3.5 rounded-xl btn-primary font-semibold text-[15px]">Finish Run</button>
+        </div>
+      `);
+    }
+
+    function updateLiveRunPace() {
+      const dist = parseFloat(document.getElementById('run-dist')?.value) || 0;
+      const mins = parseFloat(document.getElementById('run-min')?.value) || 0;
+      const secs = parseFloat(document.getElementById('run-sec')?.value) || 0;
+      const totalSec = mins * 60 + secs;
+      const el = document.getElementById('live-run-pace');
+      if (el) el.textContent = dist > 0 && totalSec > 0 ? formatPace(totalSec / dist) : '--:-- /km';
+    }
+
+    let pendingRun = null;
+
+    function openRunReviewModal() {
+      const dist = parseFloat(document.getElementById('run-dist')?.value) || 0;
+      const mins = parseFloat(document.getElementById('run-min')?.value) || 0;
+      const secs = parseFloat(document.getElementById('run-sec')?.value) || 0;
+      const effort = parseInt(document.getElementById('run-effort')?.value) || 3;
+      const notes = (document.getElementById('run-notes')?.value || '').trim();
+      const totalSec = mins * 60 + secs;
+
+      if (dist <= 0 || totalSec <= 0) {
+        showToast('Enter distance and duration');
+        return;
+      }
+
+      pendingRun = {
+        id: uid(),
+        date: new Date().toISOString(),
+        distanceKm: dist,
+        durationSec: totalSec,
+        paceSecPerKm: totalSec / dist,
+        effort,
+        notes
+      };
+
+      const prevRun = getSortedRuns()[0] || null;
+      const trend = getRunTrend(pendingRun, prevRun);
+
+      showModal(`
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold text-white">Run Review</h2>
+            ${renderTrendBadge(trend, 'lg')}
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-black rounded-xl p-3 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Distance</div>
+              <div class="text-sm font-bold text-white mt-0.5">${pendingRun.distanceKm.toFixed(2)} km</div>
+            </div>
+            <div class="bg-black rounded-xl p-3 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Time</div>
+              <div class="text-sm font-bold text-white mt-0.5">${formatDurationShort(pendingRun.durationSec)}</div>
+            </div>
+            <div class="bg-black rounded-xl p-3 text-center border border-iosBorder">
+              <div class="text-[11px] text-iosMuted">Pace</div>
+              <div class="text-sm font-bold text-iosCyan mt-0.5">${formatPace(pendingRun.paceSecPerKm)}</div>
+            </div>
+          </div>
+          <p class="text-xs text-iosMuted">
+            ${prevRun ? `Compared to your previous run (${prevRun.distanceKm.toFixed(2)} km @ ${formatPace(prevRun.paceSecPerKm)}).` : 'Great start! This sets your baseline for future runs.'}
+          </p>
+          <div class="space-y-2">
+            <button onclick="confirmSaveRun()" class="w-full py-3.5 rounded-xl btn-primary font-semibold text-[15px]">Confirm & Update Charts</button>
+            <button onclick="openLogRunModal()" class="w-full py-2.5 rounded-xl bg-iosElevated text-white font-medium text-sm">Back</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmSaveRun() {
+      if (!pendingRun) return;
+      state.runs.push(pendingRun);
+      pendingRun = null;
+      saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast('Run saved & charts updated');
+    }
+
+    function deleteRun(id) {
+      state.runs = state.runs.filter(r => r.id !== id);
+      saveState();
+      renderCurrentTab();
+      showToast('Run deleted');
+    }
+
+    /* =========================================================================
+       6. STATS TAB (ON-DEMAND CHARTS & BACKUP)
+       ========================================================================= */
+    let statsGroup = null;
+    const SERIES_COLORS = ['#a597ff', '#ffa94d', '#5fe3a1', '#ff7eb6', '#6cc6ff', '#ffd66b', '#d39bff', '#7ff0e0'];
+
+    function currentStatsGroup() {
+      if (statsGroup) return statsGroup;
+      const withData = CATEGORIES.find(c => state.exercises.some(e => e.category === c && getExerciseHistory(e.id).length > 0));
+      return withData || CATEGORIES.find(c => state.exercises.some(e => e.category === c)) || CATEGORIES[0];
+    }
+
+    // The unit most exercises in this group use; others are converted onto it for the chart
+    function groupUnit(group) {
+      const list = state.exercises.filter(e => e.category === group);
+      const lbs = list.filter(e => e.unit === 'lbs').length;
+      return lbs > list.length - lbs ? 'lbs' : 'kg';
+    }
+
+    function getGroupSeries(group) {
+      const gu = groupUnit(group);
+      return state.exercises
+        .filter(e => e.category === group)
+        .map(e => ({
+          name: e.name + (exUnit(e.id) !== gu ? ` (${exUnit(e.id)}→${gu})` : ''),
+          points: getExerciseHistory(e.id).map(h => ({ t: new Date(h.date).getTime(), value: fromKg(toKg(h.score, exUnit(e.id)), gu) }))
+        }))
+        .filter(sr => sr.points.length > 0)
+        .map((sr, i) => ({ ...sr, color: SERIES_COLORS[i % SERIES_COLORS.length] }));
+    }
+
+    function toggleGroupMenu(btn) {
+      const root = document.getElementById('menu-root');
+      if (root.innerHTML) { closeGroupMenu(); return; }
+      const r = btn.getBoundingClientRect();
+      const group = currentStatsGroup();
+      const width = 240;
+      const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12));
+      root.innerHTML = `
+        <div class="fixed inset-0 z-[55]" onclick="closeGroupMenu()"></div>
+        <div class="ios-menu fixed z-[56] rounded-2xl overflow-hidden" style="top:${r.bottom + 8}px;left:${left}px;width:${width}px">
+          ${CATEGORIES.map((c, idx) => {
+            const count = state.exercises.filter(e => e.category === c).length;
+            return `
+              <button onclick="selectStatsGroup('${c}')" class="w-full flex items-center justify-between pl-3 pr-4 py-3 text-left active:bg-white/10 ${idx > 0 ? 'border-t border-white/10' : ''}">
+                <span class="flex items-center gap-2 text-[16px] text-white">
+                  <span class="w-5 flex justify-center">${c === group ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}</span>
+                  ${c}
+                </span>
+                <span class="text-iosMuted text-sm">${count}</span>
+              </button>`;
+          }).join('')}
+        </div>`;
+    }
+
+    function closeGroupMenu() {
+      document.getElementById('menu-root').innerHTML = '';
+    }
+
+    function selectStatsGroup(group) {
+      statsGroup = group;
+      closeGroupMenu();
+      renderCurrentTab();
+    }
+
+    function drawStatsGroupChart() {
+      const series = getGroupSeries(currentStatsGroup());
+      if (series.length > 0) drawMultiLineChart('chart-canvas-group', series);
+    }
+
+    function renderStatsTab() {
+      const sortedRuns = getSortedRuns();
+      const runTrend = sortedRuns.length >= 2 ? getRunTrend(sortedRuns[0], sortedRuns[1]) : 'neutral';
+      const latestRunLabel = sortedRuns.length > 0 ? `${sortedRuns[0].distanceKm.toFixed(2)} km • ${formatPace(sortedRuns[0].paceSecPerKm)}` : 'No runs yet';
+
+      const group = currentStatsGroup();
+      const series = getGroupSeries(group);
+      const groupExercises = state.exercises.filter(e => e.category === group);
+
+      const chartBlock = series.length === 0
+        ? `<div class="mt-4 rounded-xl bg-black p-6 text-center text-sm text-iosMuted">${groupExercises.length === 0 ? `No ${group.toLowerCase()} exercises yet. Create one during a workout and pick ${group} as its muscle group.` : `Log a ${group.toLowerCase()} session to see the chart.`}</div>`
+        : `<div class="mt-4 rounded-xl bg-black p-3">
+             <canvas id="chart-canvas-group" class="w-full h-56 block"></canvas>
+           </div>
+           <div class="flex flex-wrap gap-x-4 gap-y-2 mt-3 px-1">
+             ${series.map(sr => `<span class="flex items-center gap-1.5 text-xs text-white/85"><span class="w-2.5 h-2.5 rounded-full" style="background:${sr.color}"></span>${escapeHtml(sr.name)}</span>`).join('')}
+           </div>`;
+
+      const exRows = groupExercises.length === 0
+        ? `<div class="p-6 text-center text-sm text-iosMuted">No exercises in ${group} yet.</div>`
+        : groupExercises.map(ex => {
+            const { trend, latest } = getExerciseLatestTrend(ex.id);
+            const bestLabel = latest ? `${wLabel(latest.kg, ex.id)} × ${latest.reps} reps` : 'No sets logged';
+            return `
+              <button onclick="openExerciseChartModal('${ex.id}')" class="w-full text-left px-4 py-3.5 flex items-center justify-between active:bg-iosElevated transition">
+                <div class="min-w-0 pr-3">
+                  <div class="font-semibold text-[15px] text-white truncate">${escapeHtml(ex.name)}</div>
+                  <div class="text-xs text-iosMuted mt-0.5">${bestLabel}</div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  ${renderTrendBadge(trend, 'sm')}
+                  <span class="text-iosMuted text-sm">›</span>
+                </div>
+              </button>
+            `;
+          }).join('');
+
+      return `
+        <header class="pt-2 pb-2">
+          <h1 class="text-[34px] font-bold tracking-tight text-white">Stats</h1>
+          <p class="text-xs text-iosMuted mt-0.5">Your progress by muscle group.</p>
+        </header>
+
+        <div class="mt-4 bg-iosCard border border-iosBorder rounded-2xl p-4">
+          <button onclick="toggleGroupMenu(this)" class="flex items-center gap-1.5 text-[22px] font-bold text-white active:opacity-70">
+            ${group}
+            <svg class="w-4 h-4 text-iosCyan mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4M16 15l-4 4-4-4"/></svg>
+          </button>
+          <div class="text-xs text-iosMuted mt-0.5">Estimated 1RM (${groupUnit(group)}) for each exercise over time</div>
+          ${chartBlock}
+        </div>
+
+        <div class="mt-5">
+          <div class="text-xs uppercase tracking-wider text-iosMuted font-semibold mb-2 px-1">${group} Exercises (${groupExercises.length})</div>
+          <div class="bg-iosCard border border-iosBorder rounded-2xl divide-y divide-iosBorder overflow-hidden">
+            ${exRows}
+          </div>
+        </div>
+
+        <div class="mt-5">
+          <div class="text-xs uppercase tracking-wider text-iosMuted font-semibold mb-2 px-1">Running Progress</div>
+          <button onclick="openRunningChartModal()" class="w-full bg-iosCard border border-iosBorder rounded-2xl px-4 py-3.5 flex items-center justify-between active:bg-iosElevated transition">
+            <div class="text-left">
+              <div class="font-semibold text-[15px] text-white">Running Progression</div>
+              <div class="text-xs text-iosMuted mt-0.5">${latestRunLabel}</div>
+            </div>
+            <div class="flex items-center gap-2.5">
+              ${renderTrendBadge(runTrend, 'sm')}
+              <span class="text-iosMuted text-sm">›</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="mt-6">
+          <div class="text-xs uppercase tracking-wider text-iosMuted font-semibold mb-2 px-1">Data Backup</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="exportBackup()" class="py-3 rounded-xl bg-iosCard border border-iosBorder text-iosCyan font-semibold text-sm active:bg-iosElevated">Export Backup</button>
+            <button onclick="document.getElementById('import-file-input').click()" class="py-3 rounded-xl bg-iosCard border border-iosBorder text-white font-semibold text-sm active:bg-iosElevated">Import Backup</button>
+          </div>
+          <p id="sync-status" class="text-xs text-iosMuted mt-3 px-1">${escapeHtml(syncText)}</p>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       7. ON-DEMAND CANVAS PROGRESSION CHARTS
+       ========================================================================= */
+    function openExerciseChartModal(exerciseId) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return;
+      const hist = getExerciseHistory(exerciseId);
+
+      showModal(`
+        <div class="p-5 flex flex-col max-h-[85vh]">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-lg font-bold text-white">${escapeHtml(ex.name)}</h2>
+              <p class="text-xs text-iosMuted">Estimated 1RM / Strength Progression</p>
+            </div>
+            <button onclick="closeModal()" class="text-iosCyan text-sm font-semibold px-2 py-1">Done</button>
+          </div>
+          <input type="text" value="${escapeHtml(ex.name)}" onchange="renameExercise('${ex.id}', this.value)" placeholder="Exercise name" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-2.5 text-white mb-2.5 focus:outline-none focus:border-iosCyan" />
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs text-iosMuted">Weight unit</span>
+            <div class="seg" style="width:120px">
+              <button type="button" onclick="setExerciseUnit('${ex.id}', 'kg')" class="${exUnit(ex.id) === 'kg' ? 'on' : ''}">kg</button>
+              <button type="button" onclick="setExerciseUnit('${ex.id}', 'lbs')" class="${exUnit(ex.id) === 'lbs' ? 'on' : ''}">lbs</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mb-3">
+            ${CATEGORIES.map(c => `<button onclick="setExerciseCategory('${ex.id}', '${c}')" class="chip ${c === ex.category ? 'chip-on' : ''}" style="padding:5px 10px;font-size:12px">${c}</button>`).join('')}
+          </div>
+          ${hist.length === 0
+            ? `<div class="bg-black border border-iosBorder rounded-xl p-8 text-center text-sm text-iosMuted">Log at least one session to plot progression.</div>`
+            : `<div class="bg-black border border-iosBorder rounded-xl p-3">
+                 <canvas id="chart-canvas-ex" class="w-full h-52 block"></canvas>
+               </div>
+               <div class="mt-3 max-h-40 overflow-y-auto divide-y divide-iosBorder/50">
+                 ${[...hist].reverse().map(h => `
+                   <div class="flex justify-between py-2 text-xs">
+                     <span class="text-iosMuted">${formatDateShort(h.date)}</span>
+                     <span class="text-white font-medium">${wLabel(h.kg, ex.id)} × ${h.reps} reps</span>
+                     <span class="text-iosCyan">e1RM ${wLabel(h.score, ex.id)}</span>
+                   </div>
+                 `).join('')}
+               </div>`
+          }
+        </div>
+      `);
+
+      if (hist.length > 0) {
+        requestAnimationFrame(() => {
+          drawLineChart('chart-canvas-ex', hist.map(h => ({
+            label: formatDateShort(h.date),
+            value: h.score
+          })), exUnit(exerciseId));
+        });
+      }
+    }
+
+    function openRunningChartModal() {
+      const runs = [...state.runs].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      showModal(`
+        <div class="p-5 flex flex-col max-h-[88vh] overflow-y-auto">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-bold text-white">Running Charts</h2>
+            <button onclick="closeModal()" class="text-iosCyan text-sm font-semibold px-2 py-1">Done</button>
+          </div>
+          ${runs.length === 0
+            ? `<div class="bg-black border border-iosBorder rounded-xl p-8 text-center text-sm text-iosMuted">Log a run to see your distance and pace charts.</div>`
+            : `
+              <div class="space-y-4">
+                <div>
+                  <div class="text-xs text-iosMuted font-medium mb-1.5">Distance Progression (km)</div>
+                  <div class="bg-black border border-iosBorder rounded-xl p-3">
+                    <canvas id="chart-canvas-run-dist" class="w-full h-44 block"></canvas>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-xs text-iosMuted font-medium mb-1.5">Pace Progression (min/km — lower is faster)</div>
+                  <div class="bg-black border border-iosBorder rounded-xl p-3">
+                    <canvas id="chart-canvas-run-pace" class="w-full h-44 block"></canvas>
+                  </div>
+                </div>
+              </div>
+            `
+          }
+        </div>
+      `);
+
+      if (runs.length > 0) {
+        requestAnimationFrame(() => {
+          drawLineChart('chart-canvas-run-dist', runs.map(r => ({
+            label: formatDateShort(r.date),
+            value: r.distanceKm
+          })), 'km');
+          drawLineChart('chart-canvas-run-pace', runs.map(r => ({
+            label: formatDateShort(r.date),
+            value: r.paceSecPerKm / 60
+          })), 'min');
+        });
+      }
+    }
+
+    function prepCanvas(canvasId) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return null;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      return { ctx, w: rect.width, h: rect.height };
+    }
+
+    function niceRange(vals) {
+      let minV = Math.min(...vals), maxV = Math.max(...vals);
+      if (minV === maxV) { minV = Math.max(0, minV - 1); maxV = maxV + 1; }
+      else { const m = (maxV - minV) * 0.15; minV = Math.max(0, minV - m); maxV = maxV + m; }
+      return [minV, maxV];
+    }
+
+    function drawGrid(ctx, w, h, pad, minV, maxV) {
+      const plotH = h - pad.top - pad.bottom;
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#9b9dc7';
+      ctx.font = '10px ui-rounded, -apple-system, sans-serif';
+      ctx.textAlign = 'right';
+      for (let i = 0; i <= 3; i++) {
+        const y = pad.top + (plotH * i) / 3;
+        const val = maxV - ((maxV - minV) * i) / 3;
+        ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
+        ctx.fillText(val.toFixed(val >= 100 ? 0 : 1), pad.left - 6, y + 3);
+      }
+    }
+
+    function drawLineChart(canvasId, points, unit) {
+      const c = prepCanvas(canvasId);
+      if (!c) return;
+      const { ctx, w, h } = c;
+      const pad = { top: 20, right: 16, bottom: 26, left: 40 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const [minV, maxV] = niceRange(points.map(p => p.value));
+      drawGrid(ctx, w, h, pad, minV, maxV);
+
+      const coords = points.map((p, idx) => ({
+        x: points.length === 1 ? pad.left + plotW / 2 : pad.left + (plotW * idx) / (points.length - 1),
+        y: pad.top + plotH - ((p.value - minV) / (maxV - minV)) * plotH,
+        label: p.label
+      }));
+
+      if (coords.length > 1) {
+        const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+        grad.addColorStop(0, 'rgba(165,151,255,0.35)');
+        grad.addColorStop(1, 'rgba(165,151,255,0)');
+        ctx.beginPath();
+        coords.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.lineTo(coords[coords.length - 1].x, pad.top + plotH);
+        ctx.lineTo(coords[0].x, pad.top + plotH);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = '#a597ff';
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      coords.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      coords.forEach((p, i) => {
+        ctx.fillStyle = '#a597ff';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0b0c2a'; ctx.lineWidth = 1.5; ctx.stroke();
+        if (i === 0 || i === coords.length - 1 || coords.length <= 5) {
+          ctx.fillStyle = '#9b9dc7';
+          ctx.fillText(p.label, p.x, h - 8);
+        }
+      });
+    }
+
+    function drawMultiLineChart(canvasId, series) {
+      const c = prepCanvas(canvasId);
+      if (!c) return;
+      const { ctx, w, h } = c;
+      const pad = { top: 18, right: 16, bottom: 26, left: 40 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const all = series.flatMap(sr => sr.points);
+      const [minV, maxV] = niceRange(all.map(p => p.value));
+      let minT = Math.min(...all.map(p => p.t)), maxT = Math.max(...all.map(p => p.t));
+      if (minT === maxT) { minT -= 86400000; maxT += 86400000; }
+      drawGrid(ctx, w, h, pad, minV, maxV);
+
+      const xOf = t => pad.left + ((t - minT) / (maxT - minT)) * plotW;
+      const yOf = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
+
+      for (const sr of series) {
+        const pts = [...sr.points].sort((a, b) => a.t - b.t);
+        ctx.strokeStyle = sr.color;
+        ctx.lineWidth = 2.25;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        pts.forEach((p, i) => i === 0 ? ctx.moveTo(xOf(p.t), yOf(p.value)) : ctx.lineTo(xOf(p.t), yOf(p.value)));
+        ctx.stroke();
+        for (const p of pts) {
+          ctx.fillStyle = sr.color;
+          ctx.beginPath(); ctx.arc(xOf(p.t), yOf(p.value), 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#0b0c2a'; ctx.lineWidth = 1.25; ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = '#9b9dc7';
+      ctx.font = '10px ui-rounded, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(formatDateShort(new Date(minT).toISOString()), pad.left, h - 8);
+      ctx.textAlign = 'right';
+      ctx.fillText(formatDateShort(new Date(maxT).toISOString()), w - pad.right, h - 8);
+    }
+
+    /* =========================================================================
+       8. BACKUP EXPORT / IMPORT
+       ========================================================================= */
+    async function exportBackup() {
+      const json = JSON.stringify(state, null, 2);
+      const d = new Date();
+      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (!(window.claude && window.claude.use)) {
+        try {
+          const file = new File([json], `ironlog-backup-${stamp}.json`, { type: 'application/json' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'IronLog backup' });
+            showToast('Backup exported');
+            return;
+          }
+          const url = URL.createObjectURL(file);
+          const a = document.createElement('a');
+          a.href = url; a.download = file.name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+          showToast('Backup exported');
+          return;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+        }
+      }
+      try {
+        const downloads = window.claude && window.claude.use ? await claude.use('downloads') : null;
+        if (downloads) {
+          await downloads.save({ filename: `ironlog-backup-${stamp}.json`, data: new Blob([json], { type: 'application/json' }) });
+          showToast('Backup exported');
+          return;
+        }
+      } catch (e) {
+        // fall through to copy view
+      }
+      showModal(`
+        <div class="p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-white">Backup</h2>
+            <button onclick="closeModal()" class="text-iosCyan text-sm font-semibold px-2 py-1">Done</button>
+          </div>
+          <p class="text-xs text-iosMuted">Copy this text and paste it into a note to keep it safe.</p>
+          <textarea id="backup-text" readonly class="w-full h-48 bg-black border border-iosBorder rounded-xl p-3 text-[11px] text-white font-mono">${escapeHtml(json)}</textarea>
+          <button onclick="copyBackupText()" class="w-full py-3 rounded-xl btn-primary font-semibold text-sm">Copy Backup</button>
+        </div>
+      `);
+    }
+
+    async function copyBackupText() {
+      const t = document.getElementById('backup-text');
+      try {
+        await navigator.clipboard.writeText(t.value);
+        showToast('Backup copied');
+      } catch (e) {
+        t.focus(); t.select();
+        showToast('Select all and copy');
+      }
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid');
+          state = normaliseState(parsed);
+          saveState();
+          renderCurrentTab();
+          showToast('Backup imported successfully');
+        } catch (err) {
+          showToast('Invalid backup file');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    /* =========================================================================
+       MODAL HELPERS & INIT
+       ========================================================================= */
+    function showModal(html) {
+      const root = document.getElementById('modal-root');
+      const content = document.getElementById('modal-content');
+      content.innerHTML = html;
+      root.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-root').classList.add('hidden');
+    }
+
+    document.getElementById('modal-root').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-root') closeModal();
+    });
+
+    // Initial render
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCurrentTab();
+    });
+    initCloud();
+    // Block pinch-zoom gestures (iOS Safari ignores user-scalable=no)
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+    document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  </script>
+</body>
+</html>
