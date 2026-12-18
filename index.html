@@ -393,7 +393,10 @@
         routines: Array.isArray(parsed.routines) ? parsed.routines : [],
         runs: Array.isArray(parsed.runs) ? parsed.runs : [],
         activeWorkout: parsed.activeWorkout || null,
-        settings: { unit: (parsed.settings && parsed.settings.unit === 'lbs') ? 'lbs' : 'kg' },
+        settings: {
+          unit: (parsed.settings && parsed.settings.unit === 'lbs') ? 'lbs' : 'kg',
+          phase: (parsed.settings && ['cut', 'maintain', 'bulk'].includes(parsed.settings.phase)) ? parsed.settings.phase : 'maintain'
+        },
         savedAt: parsed.savedAt || 0
       };
     }
@@ -448,6 +451,34 @@
       const ex = state.activeWorkout && state.activeWorkout.exercises[exIdx];
       if (!ex) return;
       setExerciseUnit(ex.exerciseId, exUnit(ex.exerciseId) === 'kg' ? 'lbs' : 'kg', false);
+    }
+
+    /* ---------- Diet phases: cut / maintain / bulk ---------- */
+    var PHASES = {
+      cut: { label: 'Cut', name: 'Cutting', color: '#ff9b5e', rgb: '255,155,94' },
+      maintain: { label: 'Maintain', name: 'Maintaining', color: '#a597ff', rgb: '165,151,255' },
+      bulk: { label: 'Bulk', name: 'Bulking', color: '#4cc9f0', rgb: '76,201,240' }
+    };
+    function currentPhase() { return (state.settings && PHASES[state.settings.phase]) ? state.settings.phase : 'maintain'; }
+    function phaseOf(w) { return (w && PHASES[w.phase]) ? w.phase : 'maintain'; }
+
+    function phaseSeg(selected, onclickFn) {
+      return `<div class="grid grid-cols-3 gap-1 p-1 rounded-xl" style="background:rgba(255,255,255,0.06)">
+        ${Object.entries(PHASES).map(([k, ph]) => `
+          <button type="button" onclick="${onclickFn}('${k}')" class="py-2 rounded-lg text-[14px] font-semibold transition"
+            style="${k === selected ? `background:rgba(${ph.rgb},0.28);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(${ph.rgb},0.7)` : 'color:#9b9dc7'}">
+            <span class="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" style="background:${ph.color}"></span>${ph.label}
+          </button>`).join('')}
+      </div>`;
+    }
+
+    function setActivePhase(p) {
+      if (!PHASES[p] || !state.activeWorkout) return;
+      state.activeWorkout.phase = p;
+      state.settings = { ...(state.settings || {}), phase: p };   // sticks for future sessions
+      saveState();
+      renderActiveWorkoutBody();
+      showToast(`${PHASES[p].name} phase`);
     }
 
     function uid() {
@@ -810,20 +841,23 @@
                   const wkday = d.toLocaleDateString('en-GB', { weekday: 'short' });
                   const dayNum = d.getDate();
                   const trend = getWorkoutOverallTrend(w);
+                  const ph = PHASES[phaseOf(w)];
                   const exLines = (w.exercises || []).map(e => {
                     const count = (e.sets || []).length;
                     return `<div class="text-[13px] text-white/80 leading-snug">${count}x ${escapeHtml(e.name)}</div>`;
                   }).join('');
                   return `
-                    <button onclick="openWorkoutDetailModal('${w.id}')" class="w-full text-left p-4 flex items-start gap-3.5 active:bg-iosElevated/60 transition-colors">
-                      <div class="w-12 shrink-0 rounded-xl bg-iosElevated py-1.5 text-center border border-white/5">
-                        <div class="text-[11px] text-iosMuted font-medium leading-tight">${wkday}</div>
+                    <button onclick="openWorkoutDetailModal('${w.id}')" class="w-full text-left p-4 flex items-start gap-3.5 active:bg-iosElevated/60 transition-colors"
+                      style="background:linear-gradient(100deg, rgba(${ph.rgb},0.20) 0%, rgba(${ph.rgb},0.06) 55%, transparent 100%)">
+                      <div class="w-12 shrink-0 rounded-xl py-1.5 text-center" style="background:rgba(${ph.rgb},0.22);border:1px solid rgba(${ph.rgb},0.55)">
+                        <div class="text-[11px] font-semibold leading-tight" style="color:${ph.color}">${wkday}</div>
                         <div class="text-[18px] text-white font-bold leading-tight mt-0.5">${dayNum}</div>
                       </div>
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2">
                           <h3 class="font-semibold text-[16px] text-white truncate">${escapeHtml(w.name || 'Workout')}</h3>
-                          <div class="shrink-0 flex items-center gap-1.5">
+                          <div class="shrink-0 flex items-center gap-2">
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full" style="color:${ph.color};background:rgba(${ph.rgb},0.16)">${ph.label}</span>
                             ${renderTrendBadge(trend, 'sm')}
                           </div>
                         </div>
@@ -842,7 +876,12 @@
 
       return `
         <header class="flex items-center justify-between pt-2 pb-2">
-          <h1 class="text-[32px] font-bold tracking-tight text-white">Log</h1>
+          <div>
+            <h1 class="text-[32px] font-bold tracking-tight text-white">Log</h1>
+            <div class="flex items-center gap-1.5 text-[13px] font-semibold -mt-0.5" style="color:${PHASES[currentPhase()].color}">
+              <span class="w-2 h-2 rounded-full" style="background:${PHASES[currentPhase()].color}"></span>${PHASES[currentPhase()].name} phase
+            </div>
+          </div>
           <button onclick="openStartWorkoutModal()" aria-label="New Workout" class="w-10 h-10 rounded-full bg-iosCard border border-iosBorder flex items-center justify-center text-white active:scale-95 transition-transform">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
           </button>
@@ -954,6 +993,7 @@
         durM: Math.round((dur % 3600) / 60),
         bodyweight: w.bodyweight || '',
         notes: w.notes || '',
+        phase: phaseOf(w),
         exercises,
         units
       };
@@ -1011,6 +1051,7 @@
           </div>
           <div id="edit-scroll" class="flex-1 overflow-y-auto p-5 space-y-3">
             <input type="text" value="${escapeHtml(d.name)}" placeholder="Workout Name" oninput="editDraft.name = this.value" class="${field} font-semibold" />
+            ${phaseSeg(d.phase, 'editSetPhase')}
             <div class="bg-black border border-iosBorder rounded-xl divide-y divide-iosBorder">
               <label class="flex items-center justify-between gap-3 px-3.5 py-2.5">
                 <span class="text-sm text-white">Start</span>
@@ -1059,6 +1100,11 @@
       editDraft.exercises.splice(exIdx, 1);
       renderEditWorkoutModal();
     }
+    function editSetPhase(p) {
+      if (!PHASES[p]) return;
+      editDraft.phase = p;
+      renderEditWorkoutModal();
+    }
     function editSetUnit(exerciseId, u) {
       editDraft.units[exerciseId] = u;
       renderEditWorkoutModal();
@@ -1082,6 +1128,7 @@
       w.endTime = new Date(start.getTime() + durationSec * 1000).toISOString();
       w.bodyweight = d.bodyweight;
       w.notes = d.notes;
+      w.phase = d.phase;
       w.exercises = d.exercises;
       // Unit changes apply to the exercise everywhere (all its logged history)
       const changed = [];
@@ -1112,6 +1159,7 @@
       state.activeWorkout = {
         id: uid(),
         name: '',
+        phase: currentPhase(),
         startTime: new Date().toISOString(),
         bodyweight: '',
         notes: '',
@@ -1136,6 +1184,7 @@
         id: uid(),
         routineId: routine.id,
         name: routine.name,
+        phase: currentPhase(),
         startTime: new Date().toISOString(),
         bodyweight: '',
         notes: '',
@@ -1198,6 +1247,10 @@
         <div class="bg-iosCard border border-iosBorder rounded-2xl divide-y divide-iosBorder overflow-hidden">
           <div class="px-4 py-3">
             <input type="text" value="${escapeHtml(w.name)}" placeholder="Workout Name" oninput="updateActiveField('name', this.value)" class="w-full bg-transparent text-white placeholder-iosMuted text-[16px] font-medium focus:outline-none" />
+          </div>
+          <div class="px-4 py-3">
+            <div class="text-[13px] text-iosMuted mb-2">Phase <span class="text-white/50">· stays on for future sessions</span></div>
+            ${phaseSeg(phaseOf(w), 'setActivePhase')}
           </div>
           <div class="px-4 py-3 flex items-center justify-between text-[15px]">
             <span class="text-white">Start Time</span>
@@ -2221,6 +2274,86 @@
     function drawStatsGroupChart() {
       const series = getGroupSeries(currentStatsGroup());
       if (series.length > 0) drawMultiLineChart('chart-canvas-group', series);
+      const bw = getBodyweightPoints();
+      if (bw.length > 0) drawBodyweightChart('chart-canvas-bw', bw);
+    }
+
+    function getBodyweightPoints() {
+      return state.workouts
+        .filter(w => (parseFloat(w.bodyweight) || 0) > 0)
+        .map(w => ({ t: new Date(w.startTime).getTime(), value: parseFloat(w.bodyweight), phase: phaseOf(w) }))
+        .sort((a, b) => a.t - b.t);
+    }
+
+    function renderBodyweightCard() {
+      const pts = getBodyweightPoints();
+      let head = '';
+      if (pts.length > 0) {
+        const last = pts[pts.length - 1];
+        const diff = Math.round((last.value - pts[0].value) * 10) / 10;
+        const ph = PHASES[last.phase];
+        head = `
+          <div class="flex items-end justify-between mt-1">
+            <div>
+              <div class="text-[30px] font-bold text-white leading-none">${fmtNum(last.value)}<span class="text-base text-iosMuted font-semibold"> kg</span></div>
+              <div class="text-xs text-iosMuted mt-1">${formatDateShort(new Date(last.t).toISOString())} · <span style="color:${ph.color}">${ph.name}</span></div>
+            </div>
+            ${pts.length > 1 ? `<div class="text-right"><div class="text-[15px] font-bold ${diff > 0 ? 'text-white' : diff < 0 ? 'text-white' : 'text-iosMuted'}">${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${fmtNum(Math.abs(diff))} kg</div><div class="text-[11px] text-iosMuted">since ${formatDateShort(new Date(pts[0].t).toISOString())}</div></div>` : ''}
+          </div>`;
+      }
+      const body = pts.length === 0
+        ? `<div class="mt-3 rounded-xl bg-black p-6 text-center text-sm text-iosMuted">Enter your bodyweight in a workout to start the chart.</div>`
+        : `<div class="mt-3 rounded-xl bg-black p-3"><canvas id="chart-canvas-bw" class="w-full h-48 block"></canvas></div>
+           <div class="flex gap-4 mt-3 px-1">
+             ${Object.values(PHASES).map(ph => `<span class="flex items-center gap-1.5 text-xs text-white/85"><span class="w-2.5 h-2.5 rounded-full" style="background:${ph.color}"></span>${ph.name}</span>`).join('')}
+           </div>`;
+      return `
+        <div class="mt-5 bg-iosCard border border-iosBorder rounded-2xl p-4">
+          <div class="text-[22px] font-bold text-white">Bodyweight</div>
+          ${head}
+          ${body}
+        </div>`;
+    }
+
+    function drawBodyweightChart(canvasId, pts) {
+      const c = prepCanvas(canvasId);
+      if (!c) return;
+      const { ctx, w, h } = c;
+      const pad = { top: 16, right: 16, bottom: 26, left: 40 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      let minV = Math.min(...pts.map(p => p.value)), maxV = Math.max(...pts.map(p => p.value));
+      if (maxV - minV < 2) { const mid = (maxV + minV) / 2; minV = mid - 1; maxV = mid + 1; }
+      else { const m = (maxV - minV) * 0.15; minV -= m; maxV += m; }
+      let minT = pts[0].t, maxT = pts[pts.length - 1].t;
+      if (minT === maxT) { minT -= 86400000; maxT += 86400000; }
+      drawGrid(ctx, w, h, pad, minV, maxV);
+      const xOf = t => pad.left + ((t - minT) / (maxT - minT)) * plotW;
+      const yOf = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
+
+      // each segment takes the colour of the phase it leads into
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      for (let i = 1; i < pts.length; i++) {
+        ctx.strokeStyle = PHASES[pts[i].phase].color;
+        ctx.beginPath();
+        ctx.moveTo(xOf(pts[i - 1].t), yOf(pts[i - 1].value));
+        ctx.lineTo(xOf(pts[i].t), yOf(pts[i].value));
+        ctx.stroke();
+      }
+      for (const p of pts) {
+        ctx.fillStyle = PHASES[p.phase].color;
+        ctx.beginPath(); ctx.arc(xOf(p.t), yOf(p.value), 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0b0c2a'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ctx.fillStyle = '#9b9dc7';
+      ctx.font = '10px ui-rounded, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(formatDateShort(new Date(pts[0].t).toISOString()), pad.left, h - 8);
+      if (pts.length > 1) {
+        ctx.textAlign = 'right';
+        ctx.fillText(formatDateShort(new Date(pts[pts.length - 1].t).toISOString()), w - pad.right, h - 8);
+      }
     }
 
     function renderStatsTab() {
@@ -2274,6 +2407,8 @@
           <div class="text-xs text-iosMuted mt-0.5">Estimated 1RM (${groupUnit(group)}) for each exercise over time</div>
           ${chartBlock}
         </div>
+
+        ${renderBodyweightCard()}
 
         <div class="mt-5">
           <div class="text-xs uppercase tracking-wider text-iosMuted font-semibold mb-2 px-1">${group} Exercises (${groupExercises.length})</div>
