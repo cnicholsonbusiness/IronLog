@@ -158,7 +158,7 @@
     <main id="main-content" class="flex-1 px-4 safe-top pb-36 overflow-y-auto"></main>
 
     <!-- Floating Resume Workout Pill (Visible when active workout is minimized) -->
-    <div id="resume-pill" class="hidden fixed left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[448px] bottom-[84px] z-30">
+    <div id="resume-pill" class="hidden fixed left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[448px] z-30" style="bottom:calc(76px + max(12px, env(safe-area-inset-bottom)))">
       <button onclick="openActiveWorkout()" class="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-[#1a1a48]/90 backdrop-blur-xl border border-iosBorder shadow-2xl active:scale-[0.98] transition-transform">
         <div class="flex items-center gap-3">
           <span class="w-7 h-7 rounded-full bg-iosCyan flex items-center justify-center text-black">
@@ -421,6 +421,41 @@
     function toKg(val, u) { const v = parseFloat(val) || 0; return u === 'lbs' ? v / KG_TO_LB : v; }
     function fromKg(kg, u) { return u === 'lbs' ? kg * KG_TO_LB : kg; }
 
+    /* ---------- Assisted exercises (e.g. assisted pull-ups) ----------
+       The number typed is help from the machine, shown with a minus; a set can be
+       flipped to plus for added weight. Load = latest bodyweight - help (or + added),
+       so needing less help always counts as progress. */
+    function isAssisted(exerciseId) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return false;
+      return typeof ex.assisted === 'boolean' ? ex.assisted : /\bassist/i.test(ex.name || '');
+    }
+    function latestBodyweight() {
+      let best = null;
+      for (const w of state.workouts) {
+        const v = parseFloat(w.bodyweight) || 0;
+        const t = new Date(w.startTime).getTime();
+        if (v > 0 && (!best || t > best.t)) best = { t, v };
+      }
+      return best ? best.v : 0;
+    }
+    // Help is negative, added weight is positive, blank is plain bodyweight (0)
+    function signedWeight(st) {
+      const v = parseFloat(st && st.kg) || 0;
+      if (v < 0) return v;
+      return st && st.added ? v : (v === 0 ? 0 : -v);
+    }
+    function assistedLoad(st, exerciseId) {
+      const u = exUnit(exerciseId);
+      return Math.max(1, fromKg(latestBodyweight() || 80, u) + signedWeight(st));
+    }
+    function signedLabel(n) { return `${n < 0 ? '−' : n > 0 ? '+' : ''}${fmtNum(Math.abs(n))}`; }
+    function setLabel(st, exerciseId) {
+      if (!isAssisted(exerciseId)) return wLabel(st.kg, exerciseId);
+      const n = signedWeight(st);
+      return n === 0 ? 'Bodyweight' : `${signedLabel(n)} ${exUnit(exerciseId)}`;
+    }
+
     // Total volume across exercises, converted to kg so mixed units add up correctly
     function volumeKg(exercises, validOnly) {
       let total = 0;
@@ -429,7 +464,9 @@
         for (const st of (e.sets || [])) {
           const reps = parseFloat(st.reps) || 0;
           if (validOnly && reps <= 0) continue;
-          total += toKg(st.kg, u) * reps;
+          if (isAssisted(e.exerciseId)) {
+            if (latestBodyweight()) total += toKg(assistedLoad(st, e.exerciseId), u) * reps;
+          } else total += toKg(st.kg, u) * reps;
         }
       }
       return total;
@@ -443,7 +480,7 @@
       saveState();
       renderCurrentTab();
       if (state.activeWorkout && !document.getElementById('active-workout-overlay').classList.contains('hidden')) renderActiveWorkoutBody();
-      if (reopen) openExerciseChartModal(exerciseId);
+      if (reopen) openExerciseSettings(exerciseId);
       showToast(`${ex.name} now in ${u}`);
     }
 
@@ -509,10 +546,13 @@
 
     // Progression tracks the FIRST completed set of each exercise only (the top set
     // you do fresh); later sets are logged but ignored for trends and charts.
-    function getBestSet(sets) {
+    function getBestSet(sets, exerciseId) {
+      const assisted = isAssisted(exerciseId);
       for (const s of (sets || [])) {
-        const score = calcSetScore(s.kg, s.reps);
-        if (score > 0) return { kg: parseFloat(s.kg) || 0, reps: parseFloat(s.reps) || 0, score };
+        const reps = parseFloat(s.reps) || 0;
+        if (reps <= 0) continue;
+        const score = calcSetScore(assisted ? assistedLoad(s, exerciseId) : s.kg, reps);
+        return { kg: parseFloat(s.kg) || 0, added: !!s.added, reps, score };
       }
       return null;
     }
@@ -535,12 +575,13 @@
         if (excludeWorkoutId && w.id === excludeWorkoutId) continue;
         const ex = (w.exercises || []).find(e => e.exerciseId === exerciseId);
         if (ex) {
-          const best = getBestSet(ex.sets);
+          const best = getBestSet(ex.sets, ex.exerciseId);
           if (best) {
             history.push({
               workoutId: w.id,
               date: w.startTime,
               kg: best.kg,
+              added: best.added,
               reps: best.reps,
               score: best.score
             });
@@ -571,7 +612,7 @@
       let ups = 0, downs = 0;
       const wTime = new Date(workout.startTime).getTime();
       for (const ex of (workout.exercises || [])) {
-        const currBest = getBestSet(ex.sets);
+        const currBest = getBestSet(ex.sets, ex.exerciseId);
         if (!currBest) continue;
         const prior = getExerciseHistory(ex.exerciseId, workout.id)
           .filter(h => new Date(h.date).getTime() < wTime);
@@ -940,7 +981,7 @@
                     <div class="text-[13px]">
                       <div class="flex items-center justify-between">
                         <span class="text-iosMuted">Set ${idx + 1}</span>
-                        <span class="text-white font-medium">${wLabel(s.kg, ex.exerciseId)} × ${s.reps || 0} reps</span>
+                        <span class="text-white font-medium">${setLabel(s, ex.exerciseId)} × ${s.reps || 0} reps</span>
                       </div>
                       ${s.notes ? `<div class="text-iosMuted text-xs mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(s.notes)}</div>` : ''}
                     </div>
@@ -1012,7 +1053,10 @@
           <div class="py-2.5 border-t border-iosBorder/60">
             <div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 items-center">
               <span class="text-iosMuted text-sm font-semibold text-center">${sIdx + 1}</span>
-              <input type="number" inputmode="decimal" step="0.5" value="${escapeHtml(st.kg)}" placeholder="0" oninput="editSetField(${exIdx}, ${sIdx}, 'kg', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center focus:outline-none focus:border-iosCyan" />
+              <div class="relative">
+                ${isAssisted(ex.exerciseId) ? signButton(!!st.added, `editToggleSign(${exIdx}, ${sIdx})`) : ''}
+                <input type="number" inputmode="decimal" step="0.5" value="${escapeHtml(st.kg)}" placeholder="0" oninput="editSetField(${exIdx}, ${sIdx}, 'kg', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center focus:outline-none focus:border-iosCyan" />
+              </div>
               <input type="number" inputmode="numeric" value="${escapeHtml(st.reps)}" placeholder="0" oninput="editSetField(${exIdx}, ${sIdx}, 'reps', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center focus:outline-none focus:border-iosCyan" />
               <button onclick="editRemoveSet(${exIdx}, ${sIdx})" aria-label="Remove set" class="text-iosMuted p-1 flex items-center justify-center">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -1086,10 +1130,15 @@
       const st = editDraft?.exercises[exIdx]?.sets[sIdx];
       if (st) st[field] = val;
     }
+    function editToggleSign(exIdx, sIdx) {
+      const st = editDraft.exercises[exIdx].sets[sIdx];
+      st.added = !st.added;
+      renderEditWorkoutModal();
+    }
     function editAddSet(exIdx) {
       const ex = editDraft.exercises[exIdx];
       const last = ex.sets[ex.sets.length - 1];
-      ex.sets.push({ kg: last ? last.kg : '', reps: '', notes: '' });
+      ex.sets.push({ kg: last ? last.kg : '', added: !!(last && last.added), reps: '', notes: '' });
       renderEditWorkoutModal();
     }
     function editRemoveSet(exIdx, sIdx) {
@@ -1169,29 +1218,83 @@
       openActiveWorkout();
     }
 
-    function startWorkoutFromRoutine(routineId) {
-      const routine = state.routines.find(r => r.id === routineId);
-      if (!routine) return;
-      closeModal();
-      const exercises = routine.exercises.map(re => {
+    function routineToExercises(routine) {
+      return routine.exercises.map(re => {
         const exObj = state.exercises.find(e => e.id === re.exerciseId);
-        const name = exObj ? exObj.name : 'Exercise';
         const setCount = Math.min(5, Math.max(1, parseInt(re.defaultSets) || 2));
-        const sets = Array.from({ length: setCount }, () => ({ kg: '', reps: '', notes: '' }));
-        return { exerciseId: re.exerciseId, name, sets };
+        return {
+          exerciseId: re.exerciseId,
+          name: exObj ? exObj.name : 'Exercise',
+          sets: Array.from({ length: setCount }, () => ({ kg: '', reps: '', notes: '' }))
+        };
       });
-      state.activeWorkout = {
-        id: uid(),
-        routineId: routine.id,
-        name: routine.name,
-        phase: currentPhase(),
-        startTime: new Date().toISOString(),
-        bodyweight: '',
-        notes: '',
-        exercises
-      };
+    }
+
+    // Fill the open, still-empty session from a routine; keeps its start time, phase, bodyweight and notes
+    function useRoutine(routineId) {
+      const routine = state.routines.find(r => r.id === routineId);
+      const w = state.activeWorkout;
+      if (!routine || !w || w.exercises.length > 0) return;
+      const old = state.routines.find(r => r.id === w.routineId);
+      if (!w.name.trim() || w.autoName || (old && old.name === w.name)) {
+        w.name = routine.name;
+        w.autoName = false;
+      }
+      w.routineId = routine.id;
+      w.exercises = routineToExercises(routine);
       saveState();
-      openActiveWorkout();
+      renderActiveWorkoutBody();
+      document.getElementById('active-workout-body').scrollTop = 0;
+    }
+
+    function startWorkoutFromRoutine(routineId) {
+      if (!state.routines.some(r => r.id === routineId)) return;
+      if (state.activeWorkout && state.activeWorkout.exercises.length > 0) {
+        openActiveWorkout();
+        showToast('Finish this workout first');
+        return;
+      }
+      if (!state.activeWorkout) startBlankWorkout(); else openActiveWorkout();
+      useRoutine(routineId);
+    }
+
+    // "Chest & Biceps", "Chest, Biceps & Shoulders", "Upper Body", "Full Body"
+    function suggestName(exercises) {
+      const cats = [];
+      for (const e of exercises) {
+        const ex = state.exercises.find(x => x.id === e.exerciseId);
+        if (ex && ex.category !== 'Other' && !cats.includes(ex.category)) cats.push(ex.category);
+      }
+      if (cats.length > 3) return cats.includes('Legs') ? 'Full Body' : 'Upper Body';
+      return cats.length < 2 ? (cats[0] || '') : `${cats.slice(0, -1).join(', ')} & ${cats[cats.length - 1]}`;
+    }
+    function refreshAutoName() {
+      const w = state.activeWorkout;
+      if (!w || (w.name.trim() && !w.autoName)) return;
+      w.name = suggestName(w.exercises);
+      w.autoName = true;
+    }
+
+    function renderRoutineChooser(w) {
+      if (w.exercises.length > 0 || state.routines.length === 0) return '';
+      return `
+        <div>
+          <div class="text-[15px] font-semibold text-white px-1 mb-2">Start from a routine</div>
+          <div class="bg-iosCard border border-iosBorder rounded-2xl divide-y divide-iosBorder overflow-hidden">
+            ${state.routines.map(r => {
+              const names = r.exercises.map(re => (state.exercises.find(e => e.id === re.exerciseId) || {}).name).filter(Boolean);
+              return `
+              <button onclick="useRoutine('${r.id}')" class="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 active:bg-iosElevated">
+                <span class="min-w-0">
+                  <span class="block text-[16px] font-semibold text-white truncate">${escapeHtml(r.name)}</span>
+                  <span class="block text-[13px] text-iosMuted truncate mt-0.5">${escapeHtml(names.join(', ') || 'No exercises')}</span>
+                </span>
+                <span class="text-iosMuted">›</span>
+              </button>`;
+            }).join('')}
+          </div>
+          <div class="text-[13px] text-iosMuted px-1 mt-4">Or build it yourself</div>
+        </div>`;
     }
 
     function openActiveWorkout() {
@@ -1269,22 +1372,27 @@
       const exercisesHtml = w.exercises.map((ex, exIdx) => {
         const hist = getExerciseHistory(ex.exerciseId);
         const prev = hist.length > 0 ? hist[hist.length - 1] : null;
-        const currBest = getBestSet(ex.sets);
+        const currBest = getBestSet(ex.sets, ex.exerciseId);
         const trend = prev && currBest ? getTrendStatus(currBest.score, prev.score) : 'neutral';
-        const lastLine = prev ? `Last: ${wLabel(prev.kg, ex.exerciseId)} × ${prev.reps} reps` : 'First time logging';
+        const lastLine = prev ? `Last: ${setLabel(prev, ex.exerciseId)} × ${prev.reps} reps` : 'First time logging';
 
         const prevSets = prevSessionSets(ex.exerciseId) || [];
+        const assisted = isAssisted(ex.exerciseId);
+        const isAdded = (s, i) => typeof s.added === 'boolean' ? s.added : !!(prevSets[i] && prevSets[i].added);
         const setsRows = ex.sets.map((s, sIdx) => `
           <div class="py-3 border-t border-iosBorder/70">
             <div class="grid grid-cols-[32px_1fr_1fr_32px] gap-2.5 items-center">
               <div class="w-8 h-8 rounded-full border border-iosMuted/60 text-iosMuted text-sm flex items-center justify-center font-semibold">${sIdx + 1}</div>
-              <input type="number" inputmode="decimal" step="0.5" value="${escapeHtml(s.kg)}" placeholder="${prevSets[sIdx] && prevSets[sIdx].kg !== '' ? fmtNum(prevSets[sIdx].kg) : '0'}" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'kg', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center placeholder-white/25 focus:outline-none focus:border-iosCyan" />
+              <div class="relative">
+                ${assisted ? signButton(isAdded(s, sIdx), `toggleSetSign(${exIdx}, ${sIdx}, ${!isAdded(s, sIdx)})`) : ''}
+                <input type="number" inputmode="decimal" step="0.5" value="${escapeHtml(s.kg)}" placeholder="${prevSets[sIdx] && prevSets[sIdx].kg !== '' ? fmtNum(prevSets[sIdx].kg) : '0'}" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'kg', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center placeholder-white/25 focus:outline-none focus:border-iosCyan" />
+              </div>
               <input type="number" inputmode="numeric" value="${escapeHtml(s.reps)}" placeholder="${prevSets[sIdx] && prevSets[sIdx].reps !== '' ? escapeHtml(prevSets[sIdx].reps) : '0'}" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'reps', this.value)" class="w-full bg-black/50 border border-iosBorder rounded-xl px-2 py-3 text-white text-[19px] font-semibold text-center placeholder-white/25 focus:outline-none focus:border-iosCyan" />
               <button onclick="removeActiveSet(${exIdx}, ${sIdx})" aria-label="Remove set" class="text-iosMuted hover:text-iosRed flex items-center justify-center p-1">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
               </button>
             </div>
-            <div id="delta-${exIdx}-${sIdx}">${renderSetDelta(s, prevSets[sIdx])}</div>
+            <div id="delta-${exIdx}-${sIdx}">${renderSetDelta(s, prevSets[sIdx], ex.exerciseId)}</div>
             <textarea rows="1" placeholder="Add a note…" oninput="updateActiveSet(${exIdx}, ${sIdx}, 'notes', this.value); autoGrow(this)" class="autogrow block mt-2 ml-[42px] w-[calc(100%-42px)] bg-black/30 border border-iosBorder/60 rounded-xl px-3 py-2 text-white text-[15px] leading-snug placeholder-iosMuted/60 resize-none overflow-hidden focus:outline-none focus:border-iosCyan">${escapeHtml(s.notes || '')}</textarea>
           </div>
         `).join('');
@@ -1299,6 +1407,7 @@
                   <span id="live-trend-${exIdx}">${renderTrendBadge(trend, 'sm')}</span>
                 </div>
                 <div class="text-xs text-iosMuted mt-0.5">${lastLine}</div>
+                ${assisted ? '<div class="text-xs text-iosMuted mt-1"><span class="text-iosOrange font-bold">−</span> machine help &nbsp;·&nbsp; <span class="text-iosGreen font-bold">+</span> added weight</div>' : ''}
               </div>
               <div class="flex items-center gap-1">
                 <button onclick="openExerciseChartModal('${ex.exerciseId}')" aria-label="View Chart" class="p-2 text-iosCyan rounded-lg active:bg-iosElevated">
@@ -1328,6 +1437,7 @@
 
       body.innerHTML = `
         ${infoCard}
+        ${renderRoutineChooser(w)}
         <div id="active-ex-list" class="space-y-4">${exercisesHtml}</div>
         <button onclick="openSelectExerciseModal('active')" class="w-full bg-iosCard border border-iosBorder rounded-2xl px-4 py-3.5 flex items-center gap-2.5 text-iosCyan font-medium text-[15px] active:bg-iosElevated transition-colors">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
@@ -1345,6 +1455,7 @@
     function updateActiveField(field, val) {
       if (!state.activeWorkout) return;
       state.activeWorkout[field] = val;
+      if (field === 'name') state.activeWorkout.autoName = false;
       saveState();
     }
 
@@ -1368,8 +1479,13 @@
       return `<span class="${up ? 'text-iosGreen' : 'text-iosRed'} font-bold">${up ? '▲' : '▼'} ${prefix}${fmtNum(Math.abs(d))}</span>`;
     }
 
-    function renderSetDelta(set, prevSet) {
+    function renderSetDelta(set, prevSet, exerciseId) {
       if (!set || !prevSet) return '';
+      if (isAssisted(exerciseId)) {
+        const blank = v => v === '' || v == null;
+        set = { reps: set.reps, kg: blank(set.kg) ? '' : signedWeight(set) };
+        prevSet = { reps: prevSet.reps, kg: blank(prevSet.kg) && blank(prevSet.reps) ? '' : signedWeight(prevSet) };
+      }
       const w = deltaPart(set.kg, prevSet.kg, 'W');
       let r = deltaPart(set.reps, prevSet.reps, '');
       // Heavier than last time: reps aren't comparable, so mark them as a new baseline
@@ -1383,13 +1499,18 @@
       if (!state.activeWorkout) return;
       const ex = state.activeWorkout.exercises[exIdx];
       if (!ex || !ex.sets[setIdx]) return;
-      ex.sets[setIdx][field] = val;
+      const st = ex.sets[setIdx];
+      if (field === 'kg' && typeof st.added !== 'boolean' && isAssisted(ex.exerciseId)) {
+        const g = prevSessionSets(ex.exerciseId);
+        st.added = !!(g && g[setIdx] && g[setIdx].added);   // keep last session's sign
+      }
+      st[field] = val;
       saveState();
 
       // Update live progression badge without re-rendering inputs
       const hist = getExerciseHistory(ex.exerciseId);
       const prev = hist.length > 0 ? hist[hist.length - 1] : null;
-      const currBest = getBestSet(ex.sets);
+      const currBest = getBestSet(ex.sets, ex.exerciseId);
       const trend = prev && currBest ? getTrendStatus(currBest.score, prev.score) : 'neutral';
       const badgeEl = document.getElementById(`live-trend-${exIdx}`);
       if (badgeEl) badgeEl.innerHTML = renderTrendBadge(trend, 'sm');
@@ -1397,8 +1518,20 @@
       if (field === 'kg' || field === 'reps') {
         const prevSets = prevSessionSets(ex.exerciseId);
         const dEl = document.getElementById(`delta-${exIdx}-${setIdx}`);
-        if (dEl) dEl.innerHTML = renderSetDelta(ex.sets[setIdx], prevSets && prevSets[setIdx]);
+        if (dEl) dEl.innerHTML = renderSetDelta(ex.sets[setIdx], prevSets && prevSets[setIdx], ex.exerciseId);
       }
+    }
+
+    function signButton(added, handler) {
+      return `<button type="button" onclick="${handler}" aria-label="${added ? 'Added weight. Tap for machine help' : 'Machine help. Tap for added weight'}"
+        class="absolute left-1 top-1/2 -translate-y-1/2 w-10 h-11 rounded-lg text-[22px] font-bold leading-none ${added ? 'text-iosGreen' : 'text-iosOrange'} active:bg-white/10">${added ? '+' : '−'}</button>`;
+    }
+    function toggleSetSign(exIdx, setIdx, added) {
+      const ex = state.activeWorkout && state.activeWorkout.exercises[exIdx];
+      if (!ex || !ex.sets[setIdx]) return;
+      ex.sets[setIdx].added = added;
+      saveState();
+      renderActiveWorkoutBody();
     }
 
     function addActiveSet(exIdx) {
@@ -1407,7 +1540,9 @@
       const prevSet = ex.sets[ex.sets.length - 1];
       const ghosts = prevSessionSets(ex.exerciseId);
       const hasGhost = ghosts && ghosts[ex.sets.length];
-      ex.sets.push({ kg: hasGhost ? '' : (prevSet ? prevSet.kg : ''), reps: '', notes: '' });
+      const next = { kg: hasGhost ? '' : (prevSet ? prevSet.kg : ''), reps: '', notes: '' };
+      if (prevSet && typeof prevSet.added === 'boolean') next.added = prevSet.added;
+      ex.sets.push(next);
       saveState();
       renderActiveWorkoutBody();
     }
@@ -1422,6 +1557,7 @@
     function removeExerciseFromActive(exIdx) {
       if (!state.activeWorkout) return;
       state.activeWorkout.exercises.splice(exIdx, 1);
+      if (state.activeWorkout.autoName) refreshAutoName();
       saveState();
       renderActiveWorkoutBody();
     }
@@ -1506,11 +1642,11 @@
         const validSets = ex.sets.filter(s => (parseFloat(s.reps) || 0) > 0);
         totalSets += validSets.length;
         totalVol += volumeKg([ex], true);
-        const currBest = getBestSet(validSets);
+        const currBest = getBestSet(validSets, ex.exerciseId);
         const hist = getExerciseHistory(ex.exerciseId);
         const prev = hist.length > 0 ? hist[hist.length - 1] : null;
         const trend = currBest && prev ? getTrendStatus(currBest.score, prev.score) : 'neutral';
-        const bestText = currBest ? `${wLabel(currBest.kg, ex.exerciseId)} × ${currBest.reps}` : 'No sets';
+        const bestText = currBest ? `${setLabel(currBest, ex.exerciseId)} × ${currBest.reps}` : 'No sets';
         return `
           <div class="flex items-center justify-between py-2 border-b border-iosBorder/60 last:border-0 text-sm">
             <span class="text-white font-medium truncate pr-2">${escapeHtml(ex.name)}</span>
@@ -1614,7 +1750,7 @@
       const updatePreset = !!document.getElementById('review-update-preset')?.checked;
       const finished = {
         ...w,
-        name: w.name.trim() || 'Workout',
+        name: w.name.trim() || suggestName(w.exercises) || 'Workout',
         endTime: new Date(new Date(w.startTime).getTime() + durationSec * 1000).toISOString(),
         durationSec
       };
@@ -1770,6 +1906,10 @@
               <button type="button" data-u="lbs" onclick="selectNewExUnit('lbs')" class="${lastNewExUnit === 'lbs' ? 'on' : ''}">lbs</button>
             </div>
           </div>
+          <label class="flex items-center justify-between gap-3">
+            <span><span class="block text-sm text-white">Assisted exercise</span><span class="block text-xs text-iosMuted mt-0.5">Weight is help from the machine, so less is better</span></span>
+            <input id="new-ex-assisted" type="checkbox" class="ios-switch" />
+          </label>
           <button onclick="createNewExercise()" class="w-full py-3.5 rounded-xl btn-primary font-semibold text-[15px]">Save & Add</button>
         </div>
       `);
@@ -1797,7 +1937,7 @@
       saveState();
       renderCurrentTab();
       if (state.activeWorkout && !document.getElementById('active-workout-overlay').classList.contains('hidden')) renderActiveWorkoutBody();
-      openExerciseChartModal(exerciseId);
+      openExerciseSettings(exerciseId);
       showToast('Exercise renamed');
     }
 
@@ -1807,7 +1947,7 @@
       ex.category = cat;
       saveState();
       renderCurrentTab();
-      openExerciseChartModal(exerciseId);
+      openExerciseSettings(exerciseId);
     }
 
     function createNewExercise() {
@@ -1821,6 +1961,7 @@
       const u = document.getElementById('new-ex-unit')?.value === 'lbs' ? 'lbs' : 'kg';
       lastNewExUnit = u;
       const newEx = { id: uid(), name, category: catInput.value, unit: u };
+      if (document.getElementById('new-ex-assisted')?.checked) newEx.assisted = true;
       state.exercises.push(newEx);
       saveState();
       pickExercise(newEx.id);
@@ -1835,6 +1976,7 @@
           name: ex.name,
           sets: [{ kg: '', reps: '', notes: '' }]
         });
+        refreshAutoName();
         saveState();
         closeModal();
         renderActiveWorkoutBody();
@@ -2228,7 +2370,7 @@
     function getGroupSeries(group) {
       const gu = groupUnit(group);
       return state.exercises
-        .filter(e => e.category === group)
+        .filter(e => e.category === group && !(isAssisted(e.id) && !latestBodyweight()))
         .map(e => ({
           name: e.name + (exUnit(e.id) !== gu ? ` (${exUnit(e.id)}→${gu})` : ''),
           points: getExerciseHistory(e.id).map(h => ({ t: new Date(h.date).getTime(), value: fromKg(toKg(h.score, exUnit(e.id)), gu) }))
@@ -2319,7 +2461,7 @@
       const c = prepCanvas(canvasId);
       if (!c) return;
       const { ctx, w, h } = c;
-      const pad = { top: 16, right: 16, bottom: 26, left: 40 };
+      const pad = { top: 28, right: 16, bottom: 26, left: 40 };
       const plotW = w - pad.left - pad.right;
       const plotH = h - pad.top - pad.bottom;
       let minV = Math.min(...pts.map(p => p.value)), maxV = Math.max(...pts.map(p => p.value));
@@ -2330,6 +2472,7 @@
       drawGrid(ctx, w, h, pad, minV, maxV);
       const xOf = t => pad.left + ((t - minT) / (maxT - minT)) * plotW;
       const yOf = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
+      drawPhases(ctx, xOf, minT, maxT, pad, plotW, plotH);
 
       // each segment takes the colour of the phase it leads into
       ctx.lineWidth = 2.5;
@@ -2372,13 +2515,13 @@
            </div>
            <div class="flex flex-wrap gap-x-4 gap-y-2 mt-3 px-1">
              ${series.map(sr => `<span class="flex items-center gap-1.5 text-xs text-white/85"><span class="w-2.5 h-2.5 rounded-full" style="background:${sr.color}"></span>${escapeHtml(sr.name)}</span>`).join('')}
-           </div>`;
+           </div>${groupExercises.some(e => isAssisted(e.id)) ? `<p class="text-xs text-iosMuted mt-3 px-1">${latestBodyweight() ? `Assisted exercises show your bodyweight (${fmtNum(latestBodyweight())} kg) minus the help, so up is better.` : 'Enter your bodyweight in a workout to add assisted exercises here.'}</p>` : ''}`;
 
       const exRows = groupExercises.length === 0
         ? `<div class="p-6 text-center text-sm text-iosMuted">No exercises in ${group} yet.</div>`
         : groupExercises.map(ex => {
             const { trend, latest } = getExerciseLatestTrend(ex.id);
-            const bestLabel = latest ? `${wLabel(latest.kg, ex.id)} × ${latest.reps} reps` : 'No sets logged';
+            const bestLabel = latest ? `${setLabel(latest, ex.id)} × ${latest.reps} reps` : 'No sets logged';
             return `
               <button onclick="openExerciseChartModal('${ex.id}')" class="w-full text-left px-4 py-3.5 flex items-center justify-between active:bg-iosElevated transition">
                 <div class="min-w-0 pr-3">
@@ -2449,40 +2592,51 @@
       const ex = state.exercises.find(e => e.id === exerciseId);
       if (!ex) return;
       const hist = getExerciseHistory(exerciseId);
+      const midWorkout = !document.getElementById('active-workout-overlay').classList.contains('hidden');
+      const assisted = isAssisted(exerciseId);
+      const bw = latestBodyweight();
+      const last = hist[hist.length - 1];
+      const best = hist.reduce((b, h) => (!b || h.score > b.score ? h : b), null);
+      const rows = [...hist].reverse().slice(0, midWorkout ? 5 : hist.length);
+
+      const tile = (label, h) => `
+        <div class="bg-black rounded-xl p-3.5">
+          <div class="text-[13px] text-iosMuted">${label}</div>
+          <div class="text-[19px] font-bold text-white mt-1 leading-tight">${setLabel(h, ex.id)} × ${h.reps}</div>
+          <div class="text-[13px] text-iosMuted mt-0.5">${formatDateShort(h.date)}</div>
+        </div>`;
+
+      const note = !assisted ? `Estimated one-rep max (${exUnit(ex.id)})`
+        : bw ? `Estimated max (${exUnit(ex.id)}), counting your bodyweight. Less help = higher.`
+        : 'Machine help over time. Less help = higher.';
 
       showModal(`
-        <div class="p-5 flex flex-col max-h-[85vh]">
-          <div class="flex items-center justify-between mb-3">
-            <div>
-              <h2 class="text-lg font-bold text-white">${escapeHtml(ex.name)}</h2>
-              <p class="text-xs text-iosMuted">Estimated 1RM / Strength Progression</p>
+        <div class="p-5 max-h-[85vh] overflow-y-auto">
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <h2 class="text-[22px] font-bold text-white truncate">${escapeHtml(ex.name)}</h2>
+            <div class="flex items-center gap-1 shrink-0">
+              ${midWorkout ? '' : `<button onclick="openExerciseSettings('${ex.id}')" class="text-iosMuted text-[15px] font-medium px-2 py-2">Edit</button>`}
+              <button onclick="closeModal()" class="text-iosCyan text-[15px] font-semibold px-2 py-2">Done</button>
             </div>
-            <button onclick="closeModal()" class="text-iosCyan text-sm font-semibold px-2 py-1">Done</button>
-          </div>
-          <input type="text" value="${escapeHtml(ex.name)}" onchange="renameExercise('${ex.id}', this.value)" placeholder="Exercise name" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-2.5 text-white mb-2.5 focus:outline-none focus:border-iosCyan" />
-          <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs text-iosMuted">Weight unit</span>
-            <div class="seg" style="width:120px">
-              <button type="button" onclick="setExerciseUnit('${ex.id}', 'kg')" class="${exUnit(ex.id) === 'kg' ? 'on' : ''}">kg</button>
-              <button type="button" onclick="setExerciseUnit('${ex.id}', 'lbs')" class="${exUnit(ex.id) === 'lbs' ? 'on' : ''}">lbs</button>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5 mb-3">
-            ${CATEGORIES.map(c => `<button onclick="setExerciseCategory('${ex.id}', '${c}')" class="chip ${c === ex.category ? 'chip-on' : ''}" style="padding:5px 10px;font-size:12px">${c}</button>`).join('')}
           </div>
           ${hist.length === 0
-            ? `<div class="bg-black border border-iosBorder rounded-xl p-8 text-center text-sm text-iosMuted">Log at least one session to plot progression.</div>`
-            : `<div class="bg-black border border-iosBorder rounded-xl p-3">
+            ? `<div class="bg-black rounded-xl p-8 text-center text-sm text-iosMuted">Nothing logged yet. Finish a session with this exercise to see your progress.</div>`
+            : `<div class="grid grid-cols-2 gap-2.5">${tile('Last time', last)}${tile('Best', best)}</div>
+               <div class="text-[13px] text-iosMuted mt-5 mb-2">${note}</div>
+               <div class="bg-black rounded-xl p-3">
                  <canvas id="chart-canvas-ex" class="w-full h-52 block"></canvas>
                </div>
-               <div class="mt-3 max-h-40 overflow-y-auto divide-y divide-iosBorder/50">
-                 ${[...hist].reverse().map(h => `
-                   <div class="flex justify-between py-2 text-xs">
-                     <span class="text-iosMuted">${formatDateShort(h.date)}</span>
-                     <span class="text-white font-medium">${wLabel(h.kg, ex.id)} × ${h.reps} reps</span>
-                     <span class="text-iosCyan">e1RM ${wLabel(h.score, ex.id)}</span>
-                   </div>
-                 `).join('')}
+               <div class="text-[13px] text-iosMuted mt-5 mb-1">${midWorkout ? 'Recent sessions' : 'All sessions'}</div>
+               <div class="divide-y divide-iosBorder">
+                 ${rows.map(h => {
+                   const before = hist[hist.indexOf(h) - 1];
+                   return `
+                   <div class="flex items-center justify-between py-2.5 text-[15px]">
+                     <span class="text-iosMuted w-20">${formatDateShort(h.date)}</span>
+                     <span class="text-white font-medium flex-1">${setLabel(h, ex.id)} × ${h.reps}</span>
+                     ${before ? renderTrendBadge(getTrendStatus(h.score, before.score), 'sm') : ''}
+                   </div>`;
+                 }).join('')}
                </div>`
           }
         </div>
@@ -2491,11 +2645,51 @@
       if (hist.length > 0) {
         requestAnimationFrame(() => {
           drawLineChart('chart-canvas-ex', hist.map(h => ({
+            t: new Date(h.date).getTime(),
             label: formatDateShort(h.date),
-            value: h.score
+            value: assisted && !bw ? signedWeight(h) : h.score
           })), exUnit(exerciseId));
         });
       }
+    }
+
+    function openExerciseSettings(exerciseId) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return;
+      showModal(`
+        <div class="p-5 space-y-5 max-h-[85vh] overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-white">Edit Exercise</h2>
+            <button onclick="openExerciseChartModal('${ex.id}')" class="text-iosCyan text-[15px] font-semibold px-2 py-2">Done</button>
+          </div>
+          <input type="text" value="${escapeHtml(ex.name)}" onchange="renameExercise('${ex.id}', this.value)" placeholder="Exercise name" class="w-full bg-black border border-iosBorder rounded-xl px-3.5 py-3 text-white focus:outline-none focus:border-iosCyan" />
+          <div>
+            <div class="text-sm text-white mb-2">Muscle group</div>
+            <div class="flex flex-wrap gap-2">
+              ${CATEGORIES.map(c => `<button onclick="setExerciseCategory('${ex.id}', '${c}')" class="chip ${c === ex.category ? 'chip-on' : ''}">${c}</button>`).join('')}
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-sm text-white">Weight unit</span>
+            <div class="seg" style="width:120px">
+              <button type="button" onclick="setExerciseUnit('${ex.id}', 'kg')" class="${exUnit(ex.id) === 'kg' ? 'on' : ''}">kg</button>
+              <button type="button" onclick="setExerciseUnit('${ex.id}', 'lbs')" class="${exUnit(ex.id) === 'lbs' ? 'on' : ''}">lbs</button>
+            </div>
+          </div>
+          <label class="flex items-center justify-between gap-3">
+            <span><span class="block text-sm text-white">Assisted exercise</span><span class="block text-xs text-iosMuted mt-0.5">Weight is help from the machine, so less is better</span></span>
+            <input type="checkbox" class="ios-switch" ${isAssisted(ex.id) ? 'checked' : ''} onchange="setExerciseAssisted('${ex.id}', this.checked)" />
+          </label>
+        </div>
+      `);
+    }
+
+    function setExerciseAssisted(exerciseId, on) {
+      const ex = state.exercises.find(e => e.id === exerciseId);
+      if (!ex) return;
+      ex.assisted = !!on;
+      saveState();
+      renderCurrentTab();
     }
 
     function openRunningChartModal() {
@@ -2532,10 +2726,12 @@
       if (runs.length > 0) {
         requestAnimationFrame(() => {
           drawLineChart('chart-canvas-run-dist', runs.map(r => ({
+            t: new Date(r.date).getTime(),
             label: formatDateShort(r.date),
             value: r.distanceKm
           })), 'km');
           drawLineChart('chart-canvas-run-pace', runs.map(r => ({
+            t: new Date(r.date).getTime(),
             label: formatDateShort(r.date),
             value: r.paceSecPerKm / 60
           })), 'min');
@@ -2574,22 +2770,75 @@
         const y = pad.top + (plotH * i) / 3;
         const val = maxV - ((maxV - minV) * i) / 3;
         ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
-        ctx.fillText(val.toFixed(val >= 100 ? 0 : 1), pad.left - 6, y + 3);
+        ctx.fillText(val.toFixed((maxV - minV) / 3 >= 5 ? 0 : 1), pad.left - 6, y + 3);
       }
+    }
+
+    // Phase periods from every logged workout; the divider sits midway between the
+    // last session of one phase and the first session of the next
+    function phasePeriods() {
+      const ws = [...state.workouts].sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+      const out = [];
+      ws.forEach((w, i) => {
+        const ph = phaseOf(w), last = out[out.length - 1];
+        if (last && last.phase === ph) return;
+        let from = -Infinity;
+        if (last) {
+          from = (new Date(ws[i - 1].startTime).getTime() + new Date(w.startTime).getTime()) / 2;
+          last.to = from;
+        }
+        out.push({ phase: ph, from, to: Infinity });
+      });
+      return out;
+    }
+
+    function drawPhases(ctx, xOf, minT, maxT, pad, plotW, plotH) {
+      const bottom = pad.top + plotH;
+      ctx.save();
+      ctx.font = '600 11px ui-rounded, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      for (const pr of phasePeriods()) {
+        if (pr.to <= minT || pr.from >= maxT) continue;
+        const ph = PHASES[pr.phase];
+        const x1 = Math.max(pad.left, xOf(Math.max(pr.from, minT)));
+        const x2 = Math.min(pad.left + plotW, xOf(Math.min(pr.to, maxT)));
+        ctx.fillStyle = `rgba(${ph.rgb},0.07)`;
+        ctx.fillRect(x1, pad.top, x2 - x1, plotH);
+        ctx.fillStyle = `rgba(${ph.rgb},0.8)`;
+        ctx.fillRect(x1 + 1, pad.top - 3, Math.max(1, x2 - x1 - 2), 3);
+        const label = [ph.label, ph.label[0]].find(t => ctx.measureText(t).width + 4 <= x2 - x1);
+        if (label) {
+          ctx.fillStyle = ph.color;
+          ctx.fillText(label, (x1 + x2) / 2, pad.top - 9);
+        }
+        if (pr.from > minT) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 4]);
+          ctx.beginPath(); ctx.moveTo(x1, pad.top); ctx.lineTo(x1, bottom); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+      ctx.restore();
     }
 
     function drawLineChart(canvasId, points, unit) {
       const c = prepCanvas(canvasId);
       if (!c) return;
       const { ctx, w, h } = c;
-      const pad = { top: 20, right: 16, bottom: 26, left: 40 };
+      const pad = { top: 28, right: 16, bottom: 26, left: 40 };
       const plotW = w - pad.left - pad.right;
       const plotH = h - pad.top - pad.bottom;
       const [minV, maxV] = niceRange(points.map(p => p.value));
       drawGrid(ctx, w, h, pad, minV, maxV);
 
-      const coords = points.map((p, idx) => ({
-        x: points.length === 1 ? pad.left + plotW / 2 : pad.left + (plotW * idx) / (points.length - 1),
+      let minT = points[0].t, maxT = points[points.length - 1].t;
+      if (minT === maxT) { minT -= 86400000; maxT += 86400000; }
+      const xOf = t => pad.left + ((t - minT) / (maxT - minT)) * plotW;
+      drawPhases(ctx, xOf, minT, maxT, pad, plotW, plotH);
+
+      const coords = points.map(p => ({
+        x: points.length === 1 ? pad.left + plotW / 2 : xOf(p.t),
         y: pad.top + plotH - ((p.value - minV) / (maxV - minV)) * plotH,
         label: p.label
       }));
@@ -2619,7 +2868,8 @@
         ctx.fillStyle = '#a597ff';
         ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#0b0c2a'; ctx.lineWidth = 1.5; ctx.stroke();
-        if (i === 0 || i === coords.length - 1 || coords.length <= 5) {
+        if (i === 0 || i === coords.length - 1) {
+          ctx.textAlign = coords.length === 1 ? 'center' : i === 0 ? 'left' : 'right';
           ctx.fillStyle = '#9b9dc7';
           ctx.fillText(p.label, p.x, h - 8);
         }
@@ -2630,7 +2880,7 @@
       const c = prepCanvas(canvasId);
       if (!c) return;
       const { ctx, w, h } = c;
-      const pad = { top: 18, right: 16, bottom: 26, left: 40 };
+      const pad = { top: 28, right: 16, bottom: 26, left: 40 };
       const plotW = w - pad.left - pad.right;
       const plotH = h - pad.top - pad.bottom;
       const all = series.flatMap(sr => sr.points);
@@ -2641,6 +2891,7 @@
 
       const xOf = t => pad.left + ((t - minT) / (maxT - minT)) * plotW;
       const yOf = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
+      drawPhases(ctx, xOf, minT, maxT, pad, plotW, plotH);
 
       for (const sr of series) {
         const pts = [...sr.points].sort((a, b) => a.t - b.t);
